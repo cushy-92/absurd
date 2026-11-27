@@ -1,4 +1,4 @@
-const CACHE = 'absurd-shell-v11';
+const CACHE = 'absurd-shell-v12';
 const root = self.registration.scope;
 const shell = new URL('./', root).href;
 const assets = new Set([
@@ -29,7 +29,7 @@ self.addEventListener('install', event => {
 
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
-    await Promise.all((await caches.keys()).filter(key => key === 'absurd-shell-v1' || key === 'absurd-shell-v2' || key === 'absurd-shell-v3' || key === 'absurd-shell-v4' || key === 'absurd-shell-v5' || key === 'absurd-shell-v6' || key === 'absurd-shell-v7' || key === 'absurd-shell-v8' || key === 'absurd-shell-v9' || key === 'absurd-shell-v10').map(key => caches.delete(key)));
+    await Promise.all((await caches.keys()).filter(key => key === 'absurd-shell-v1' || key === 'absurd-shell-v2' || key === 'absurd-shell-v3' || key === 'absurd-shell-v4' || key === 'absurd-shell-v5' || key === 'absurd-shell-v6' || key === 'absurd-shell-v7' || key === 'absurd-shell-v8' || key === 'absurd-shell-v9' || key === 'absurd-shell-v10' || key === 'absurd-shell-v11').map(key => caches.delete(key)));
     await self.clients.claim();
   })());
 });
