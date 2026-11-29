@@ -205,7 +205,7 @@
     .week-mode button[aria-pressed=true]{background:var(--week-accent);border-color:transparent;color:#171816}
     @media(max-width:480px){.week-picker{padding:12px}.week-day strong{font-size:16px}.week-days{gap:2px}}
 
-    @media(max-width:650px){.mobile-nav button{border-radius:13px;padding:5px 1px;min-height:43px}.mobile-nav button.active{background:#d6fa58;color:#171816;font-weight:800}.mobile-nav button.active .nav-icon{color:#171816}}
+    @media(max-width:650px){.mobile-nav button{border-radius:13px;padding:5px 1px;min-height:43px}.mobile-nav button.active{background:#d6fa58;color:#171816;font-weight:800}.mobile-nav button.active .nav-icon{color:#171816}.mobile-nav button.active[data-page="finance"]{background:var(--lav)}.mobile-nav button.active[data-page="dreams"]{background:var(--blue)}.mobile-nav button.active[data-page="goals"]{background:#f3c3d4}.mobile-nav button.active[data-page="deadlines"]{background:var(--peach)}}
 
     .week-slider{position:relative;overflow:hidden;touch-action:pan-y}
     .week-track{display:flex;width:100%;transform:translate3d(-100%,0,0);will-change:transform}
@@ -992,7 +992,7 @@
     function updateOfflineReady(){
       const label=$('#offlineReady');
       if(!label)return;
-      const ready=!offlineMode()&&navigator.serviceWorker?.controller?.scriptURL.endsWith('offline-worker.js?v=19')&&window.absurdState?.readCached()?.exists;
+      const ready=!offlineMode()&&navigator.serviceWorker?.controller?.scriptURL.endsWith('offline-worker.js?v=20')&&window.absurdState?.readCached()?.exists;
       label.hidden=!ready;
       if(ready)label.textContent='Офлайн-копия готова на этом устройстве';
     }
@@ -1013,7 +1013,7 @@
     bind();
     renderSafe();
     updateOfflineNotice();
-    if('serviceWorker' in navigator&&!offlineMode()) navigator.serviceWorker.register('./offline-worker.js?v=19').catch(()=>{});
+    if('serviceWorker' in navigator&&!offlineMode()) navigator.serviceWorker.register('./offline-worker.js?v=20').catch(()=>{});
     const calendarClock=()=>todayISO()+':'+[...data.events,...ruzLessons].map(event=>Number(eventTimePassed(event))).join('')+':'+[...data.deadlines,...botDeadlines()].map(deadline=>deadlineStatus(deadline)).join('|');
     let lastCalendarClock=calendarClock();
     function refreshCalendarClock(){
