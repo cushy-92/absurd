@@ -160,6 +160,15 @@ const firebaseConfig = {
       throw new Error('Сервис регистрации ещё не настроен.');
     }
     firebase.initializeApp(config);
+    // App Check is initially monitored, not enforced. Keep existing access rules.
+    try {
+      firebase.appCheck().activate(
+        new firebase.appCheck.ReCaptchaEnterpriseProvider('6LeviTguAAAAAOfBLDpzXDc9EnZuYZV_MhwnsmQQ'),
+        true
+      );
+    } catch {
+      console.warn('App Check initialization unavailable.');
+    }
     const auth = firebase.auth();
     auth.languageCode = 'ru';
     await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
