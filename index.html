@@ -213,6 +213,26 @@
     .week-range{display:flex;align-items:center;justify-content:center;height:36px;margin-bottom:12px;padding:0 42px;text-align:center;font-size:15px}
     .week-slider>.week-arrow{position:absolute;top:0;z-index:1;background:var(--paper)}
     .week-prev{left:0}.week-next{right:0}
+
+    @media(max-width:650px){
+      .app{padding-bottom:calc(90px + env(safe-area-inset-bottom,0px))}
+      .mobile-nav{
+        bottom:calc(8px + env(safe-area-inset-bottom,0px));left:8px;right:8px;
+        padding:5px;gap:2px;border-radius:25px;border:1px solid rgba(255,255,255,.76);
+        background:rgba(250,250,247,.72);
+        -webkit-backdrop-filter:blur(22px) saturate(165%);backdrop-filter:blur(22px) saturate(165%);
+        box-shadow:0 6px 24px rgba(23,24,22,.13),inset 0 1px 2px rgba(255,255,255,.85),inset 0 -1px 2px rgba(23,24,22,.06);
+        isolation:isolate;
+      }
+      .mobile-nav button{border-radius:20px;min-height:47px;padding:6px 1px;transition:background .25s ease,box-shadow .25s ease;color:#62655e}
+      .mobile-nav button.active{background:rgba(214,250,88,.82);box-shadow:inset 0 1px 2px rgba(255,255,255,.66),0 2px 6px rgba(23,24,22,.08)}
+      .mobile-nav button.active[data-page="finance"]{background:rgba(217,208,255,.84)}
+      .mobile-nav button.active[data-page="dreams"]{background:rgba(199,230,255,.84)}
+      .mobile-nav button.active[data-page="goals"]{background:rgba(243,195,212,.84)}
+      .mobile-nav button.active[data-page="deadlines"]{background:rgba(255,213,187,.84)}
+    }
+    @media(max-width:650px) and (prefers-reduced-transparency:reduce){.mobile-nav{background:#fafaf7;-webkit-backdrop-filter:none;backdrop-filter:none}}
+    @media(prefers-reduced-motion:reduce){.mobile-nav button{transition:none}}
   </style>
 </head>
 <body>
@@ -992,7 +1012,7 @@
     function updateOfflineReady(){
       const label=$('#offlineReady');
       if(!label)return;
-      const ready=!offlineMode()&&navigator.serviceWorker?.controller?.scriptURL.endsWith('offline-worker.js?v=21')&&window.absurdState?.readCached()?.exists;
+      const ready=!offlineMode()&&navigator.serviceWorker?.controller?.scriptURL.endsWith('offline-worker.js?v=22')&&window.absurdState?.readCached()?.exists;
       label.hidden=!ready;
       if(ready)label.textContent='Офлайн-копия готова на этом устройстве';
     }
@@ -1013,7 +1033,7 @@
     bind();
     renderSafe();
     updateOfflineNotice();
-    if('serviceWorker' in navigator&&!offlineMode()) navigator.serviceWorker.register('./offline-worker.js?v=21').catch(()=>{});
+    if('serviceWorker' in navigator&&!offlineMode()) navigator.serviceWorker.register('./offline-worker.js?v=22').catch(()=>{});
     const calendarClock=()=>todayISO()+':'+[...data.events,...ruzLessons].map(event=>Number(eventTimePassed(event))).join('')+':'+[...data.deadlines,...botDeadlines()].map(deadline=>deadlineStatus(deadline)).join('|');
     let lastCalendarClock=calendarClock();
     function refreshCalendarClock(){
