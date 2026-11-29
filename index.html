@@ -319,7 +319,7 @@
   <script src="https://www.gstatic.com/firebasejs/13.3.0/firebase-app-check-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/13.3.0/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore-compat.js"></script>
-  <script src="./auth-client.js?v=offline-13"></script>
+  <script src="./auth-client.js?v=offline-14"></script>
   <script>
   (()=>{
     const KEY='absurd-routine-v1';
@@ -595,26 +595,14 @@
         renderPolytech();
       });
     }
+    const studyPortals=[["Общий СДО","lms"],["ИБСиБ","dl-ibmst"],["Гуманитарный","dl-hum"],["Инженерно-строительный","dl-ice"],["Компьютерные науки и кибербезопасность","dl"],["Машиностроение","immet-dist"],["Передовая инженерная школа","dl-iamt"],["Физико-механический","dl-physmech"],["Промышленный менеджмент","dl-imet"],["Электроника и телекоммуникации","dl-et"],["Физическая культура","dl-ifkst"],["Энергетика","dl-iets"],["Физика и математика","dl-phmath"],["Дополнительное образование","dl-ido"],["Проектная деятельность","pd"],["Основы проектной деятельности","opd"],["Аспирантура","portasp"],["Открытые курсы","mooc"]];
     function polytechPanel(){
       if(!window.absurdPolytech||!window.absurdAuthenticated)return '';
       const centralConnected=polytechBotUid===window.absurdPolytech.centralUid;
-      const central=centralConnected?`<div style="margin-top:16px;padding:16px;border:1px solid #dce8c7;border-radius:16px;background:#f7faef">
-          <div style="font-weight:700">PolytexBot подключён</div>
-          <p class="page-sub" style="margin:6px 0 12px">Расписание и дедлайны будут обновляться автоматически.</p>
-          <button type="button" class="button ghost small" data-polytech-central-unlink>Отключить PolytexBot</button>
-        </div>`:`<form id="polytechCentralForm" method="post" style="display:grid;gap:12px;margin-top:16px">
-          <label>Логин СДО<input name="username" autocomplete="username" required maxlength="200"></label>
-          <label>Пароль СДО<input name="password" type="password" autocomplete="current-password" required maxlength="500"></label>
-          <label>Номер группы<input name="groupName" required maxlength="80"></label>
-          <button type="submit" class="button">Подключить PolytexBot</button>
-        </form>`;
-      return `<section class="card schedule-day" style="max-width:620px"><h2>PolytexBot</h2>
-        <p class="page-sub">Один раз введи данные — Absurd будет переносить твои дедлайны из СДО и расписание группы.</p>
-        <p class="page-sub" style="margin-top:8px">Логин и пароль шифруются в браузере до отправки. Прочитать их может только закрытый сервис синхронизации.</p>
-        ${polytechStatus?`<p class="page-sub" style="margin-top:8px">${safe(polytechStatus)}</p>`:''}
-        ${central}
-        <p class="page-sub" data-polytech-feedback role="status" hidden></p>
-        </section>`;
+      const connection=centralConnected?`<div style="margin-top:16px"><strong>PolytexBot подключён</strong><p class="page-sub">Действующее подключение сохранено. После отключения повторное подключение через пароль недоступно.</p><button type="button" class="button ghost small" data-polytech-central-unlink>Отключить PolytexBot</button></div>`:polytechBotUid?`<p class="page-sub">Действующая привязка сохранена.</p><button type="button" class="button ghost small" data-polytech-unlink>Отключить бота</button>`:'';
+      return `<section class="card schedule-day" style="max-width:620px"><h2>Учёба · СПбПУ</h2><p class="page-sub">Входи в СДО на официальном сайте Политеха. Новые подключения через университетский пароль в Absurd приостановлены.</p>${polytechStatus?`<p class="page-sub">${safe(polytechStatus)}</p>`:''}${connection}
+      <details style="margin-top:16px"><summary style="cursor:pointer;font-weight:700">Образовательные порталы СПбПУ</summary><div class="list" style="margin-top:10px">${studyPortals.map(([name,host])=>`<a class="list-item" href="https://${host}.spbstu.ru/" target="_blank" rel="noopener noreferrer"><span class="item-copy"><span class="item-title">${safe(name)}</span><span class="item-meta">${host}.spbstu.ru</span></span></a>`).join('')}</div><p class="page-sub"><a href="https://open.spbstu.ru/sistema-el/" target="_blank" rel="noopener noreferrer">Официальный каталог</a></p></details>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:16px"><button class="button ghost small" type="button" data-go="schedule">Импорт расписания (.ics)</button><button class="button ghost small" type="button" data-go="deadlines">Импорт дедлайнов (.ics)</button></div><p class="page-sub">Если портал предоставляет календарный файл, скачай его и выбери «Импорт» в соответствующем разделе. Автоматический импорт оценок для новых пользователей пока недоступен.</p></section>`;
     }
     document.addEventListener('click',async event=>{
       const centralUnlink=event.target.closest('[data-polytech-central-unlink]');
@@ -628,22 +616,6 @@
       if(!event.target.closest('[data-polytech-unlink]'))return;
       try{await window.absurdPolytech.unlink();}
       catch{alert('Не удалось отключить бота.');}
-    });
-    document.addEventListener('submit',async event=>{
-      if(event.target.id!=='polytechCentralForm')return;
-      event.preventDefault();
-      const form=event.target,button=form.querySelector('[type="submit"]'),feedback=$('[data-polytech-feedback]');
-      button.disabled=true;feedback.hidden=false;feedback.textContent='Шифрую данные и подключаю СПбПУ…';
-      try{
-        const values=new FormData(form);
-        await window.absurdPolytech.connectCentral({username:values.get('username'),password:values.get('password'),groupName:values.get('groupName')});
-        form.elements.password.value='';
-        polytechStatus='PolytexBot подключён. Первая синхронизация появится после ближайшей проверки.';
-        renderSafe();
-      }catch(error){
-        feedback.textContent=error?.message||'Не удалось подключить СПбПУ.';
-        button.disabled=false;
-      }
     });
     document.addEventListener('change',event=>{
       const key=event.target.dataset?.polytechDone;
@@ -715,7 +687,7 @@
       }else if(polytechLoading){
         body='<p role="status">Загружаем оценки…</p>';
       }else if(!polytechBotUid){
-        body=`${empty('Подключи PolytexBot','Оценки из СДО появятся после синхронизации.')}
+        body=`${empty('Оценки в СДО','Открой официальный учебный портал через личный аккаунт.')}
           <a class="button ghost small" href="#account" data-go="account">Личный аккаунт</a>`;
       }else if(!reports.length){
         body=empty('Оценки ещё не синхронизированы','Они появятся после успешной проверки СДО.');
@@ -1085,7 +1057,7 @@
     function updateOfflineReady(){
       const label=$('#offlineReady');
       if(!label)return;
-      const ready=!offlineMode()&&navigator.serviceWorker?.controller?.scriptURL.endsWith('offline-worker.js?v=26')&&window.absurdState?.readCached()?.exists;
+      const ready=!offlineMode()&&navigator.serviceWorker?.controller?.scriptURL.endsWith('offline-worker.js?v=27')&&window.absurdState?.readCached()?.exists;
       label.hidden=!ready;
       if(ready)label.textContent='Офлайн-копия готова на этом устройстве';
     }
@@ -1106,7 +1078,7 @@
     bind();
     renderSafe();
     updateOfflineNotice();
-    if('serviceWorker' in navigator&&!offlineMode()) navigator.serviceWorker.register('./offline-worker.js?v=26').catch(()=>{});
+    if('serviceWorker' in navigator&&!offlineMode()) navigator.serviceWorker.register('./offline-worker.js?v=27').catch(()=>{});
     const calendarClock=()=>todayISO()+':'+[...data.events,...ruzLessons].map(event=>Number(eventTimePassed(event))).join('')+':'+[...data.deadlines,...botDeadlines()].map(deadline=>deadlineStatus(deadline)).join('|');
     let lastCalendarClock=calendarClock();
     function refreshCalendarClock(){

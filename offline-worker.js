@@ -1,8 +1,8 @@
-const CACHE = 'absurd-shell-v26';
+const CACHE = 'absurd-shell-v27';
 const root = self.registration.scope;
 const shell = new URL('./', root).href;
 const assets = new Set([
-  new URL('auth-client.js?v=offline-13', root).href,
+  new URL('auth-client.js?v=offline-14', root).href,
   new URL('absurd-mark.svg', root).href,
   new URL('manifest.webmanifest', root).href,
   new URL('absurd-app-180.png', root).href,
@@ -16,12 +16,12 @@ self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
     await Promise.all([shell, ...assets].map(async url => {
-      const response = await fetch(url === shell ? shell + '?shell=appcheck-26' : url, {
+      const response = await fetch(url === shell ? shell + '?shell=study-portals-27' : url, {
         mode: 'same-origin',
         cache: 'reload',
       });
       if (!response.ok && response.type !== 'opaque') throw new Error('App asset unavailable');
-      if (url === shell && !(await response.clone().text()).includes('offline-worker.js?v=26')) {
+      if (url === shell && !(await response.clone().text()).includes('offline-worker.js?v=27')) {
         throw new Error('Offline shell version not published yet');
       }
       await cache.put(url, response);
@@ -32,7 +32,7 @@ self.addEventListener('install', event => {
 
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
-    await Promise.all((await caches.keys()).filter(key => key === 'absurd-shell-v1' || key === 'absurd-shell-v2' || key === 'absurd-shell-v3' || key === 'absurd-shell-v4' || key === 'absurd-shell-v5' || key === 'absurd-shell-v6' || key === 'absurd-shell-v7' || key === 'absurd-shell-v8' || key === 'absurd-shell-v9' || key === 'absurd-shell-v10' || key === 'absurd-shell-v11' || key === 'absurd-shell-v12' || key === 'absurd-shell-v13' || key === 'absurd-shell-v14' || key === 'absurd-shell-v15' || key === 'absurd-shell-v16' || key === 'absurd-shell-v17' || key === 'absurd-shell-v18' || key === 'absurd-shell-v19' || key === 'absurd-shell-v20' || key === 'absurd-shell-v21' || key === 'absurd-shell-v22' || key === 'absurd-shell-v23' || key === 'absurd-shell-v24' || key === 'absurd-shell-v25').map(key => caches.delete(key)));
+    await Promise.all((await caches.keys()).filter(key => key === 'absurd-shell-v1' || key === 'absurd-shell-v2' || key === 'absurd-shell-v3' || key === 'absurd-shell-v4' || key === 'absurd-shell-v5' || key === 'absurd-shell-v6' || key === 'absurd-shell-v7' || key === 'absurd-shell-v8' || key === 'absurd-shell-v9' || key === 'absurd-shell-v10' || key === 'absurd-shell-v11' || key === 'absurd-shell-v12' || key === 'absurd-shell-v13' || key === 'absurd-shell-v14' || key === 'absurd-shell-v15' || key === 'absurd-shell-v16' || key === 'absurd-shell-v17' || key === 'absurd-shell-v18' || key === 'absurd-shell-v19' || key === 'absurd-shell-v20' || key === 'absurd-shell-v21' || key === 'absurd-shell-v22' || key === 'absurd-shell-v23' || key === 'absurd-shell-v24' || key === 'absurd-shell-v25' || key === 'absurd-shell-v26').map(key => caches.delete(key)));
     await self.clients.claim();
   })());
 });
@@ -103,7 +103,7 @@ self.addEventListener('fetch', event => {
     try {
       const response = await fetch(request, navigation ? { cache: 'no-store' } : undefined);
       if (response.ok || response.type === 'opaque') {
-        if (navigation && !(await response.clone().text()).includes('auth-client.js?v=offline-13')) {
+        if (navigation && !(await response.clone().text()).includes('auth-client.js?v=offline-14')) {
           return response;
         }
         try { await cache.put(key, response.clone()); } catch {}
