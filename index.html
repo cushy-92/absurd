@@ -204,6 +204,8 @@
     .week-footer .week-mode{display:flex;gap:4px}
     .week-mode button[aria-pressed=true]{background:var(--week-accent);border-color:transparent;color:#171816}
     @media(max-width:480px){.week-picker{padding:12px}.week-day strong{font-size:16px}.week-days{gap:2px}}
+
+    @media(max-width:650px){.mobile-nav button{border-radius:13px;padding:5px 1px;min-height:43px}.mobile-nav button.active{background:#d6fa58;color:#171816;font-weight:800}.mobile-nav button.active .nav-icon{color:#171816}}
   </style>
 </head>
 <body>
@@ -681,11 +683,11 @@
     function deadlines(){
       const rows=[...data.deadlines.map((deadline,index)=>({...deadline,index})),...botDeadlines()]
         .sort((a,b)=>a.date.localeCompare(b.date)||Number(Boolean(a.done))-Number(Boolean(b.done))||(a.time||'23:59').localeCompare(b.time||'23:59'));
-      const groups=new Map(),historyGroups=new Map();
+      const groups=new Map();
       for(const deadline of rows){
-        const target=deadline.done||deadlineStatus(deadline)==='Просрочено'?historyGroups:groups;
-        if(!target.has(deadline.date))target.set(deadline.date,[]);
-        target.get(deadline.date).push(deadline);
+        if(deadline.done||deadlineStatus(deadline)==='Просрочено')continue;
+        if(!groups.has(deadline.date))groups.set(deadline.date,[]);
+        groups.get(deadline.date).push(deadline);
       }
       const renderRow=deadline=>{
         const status=deadlineStatus(deadline);
@@ -695,10 +697,8 @@
       const today=todayISO();
       const renderGroups=source=>[...source].map(([date,items])=>`<section class="card schedule-day deadline-list${date===today?' deadline-day-current':''}"><div class="card-head"><div class="today-heading">${calendarDayHeading(date)}${date===today?'<span class="tag deadline-today">СЕГОДНЯ</span>':''}</div><span class="eyebrow">${items.length} ${countLabel(items.length,'дедлайн','дедлайна','дедлайнов')}</span></div><div class="list">${items.map(renderRow).join('')}</div></section>`).join('');
       const dates=deadlineWeekMode==='week'?weekDates(selectedDate('deadlines')):[selectedDate('deadlines')];
-      const cards=renderGroups(new Map([...groups].filter(([date])=>dates.includes(date))));
-      const historyCount=[...historyGroups.values()].reduce((sum,items)=>sum+items.length,0);
-      const archive=historyCount?`<details class="card schedule-day past-events"><summary class="past-summary"><div><div class="eyebrow">История</div><h2>Прошедшие и выполненные</h2></div><span class="tag">${historyCount}</span></summary>${renderGroups(historyGroups)}</details>`:'';
-      return `<div class="entry-head"><div><div class="eyebrow">сроки задач</div><h1>Дедлайны</h1><p class="page-sub">Следи за сроками и отмечай выполненное.</p>${polytechLoading?'<p class="page-sub" role="status">Загружаем дедлайны PolytexBot…</p>':''}</div><div class="calendar-actions"><a class="button ghost small" href="#grades" data-go="grades">Мои оценки</a><button class="button ghost small" type="button" data-import-deadlines>Импорт</button><button class="button" type="button" data-action="deadline-form">+ Добавить дедлайн</button><input type="file" id="deadlineIcsFile" accept=".ics,text/calendar" hidden></div></div>${weekPicker('deadlines',d=>groups.has(d))}${cards||`<section class="card schedule-day deadline-list">${polytechLoading?'':empty(deadlineWeekMode==='week'?'На этой неделе нет предстоящих дедлайнов':'На этот день нет предстоящих дедлайнов','')}</section>`}${archive}`;
+      const cards=renderGroups(deadlineWeekMode==='all'?groups:new Map([...groups].filter(([date])=>dates.includes(date))));
+      return `<div class="entry-head"><div><div class="eyebrow">сроки задач</div><h1>Дедлайны</h1><p class="page-sub">Следи за сроками и отмечай выполненное.</p>${polytechLoading?'<p class="page-sub" role="status">Загружаем дедлайны PolytexBot…</p>':''}</div><div class="calendar-actions"><a class="button ghost small" href="#grades" data-go="grades">Мои оценки</a><button class="button ghost small" type="button" data-import-deadlines>Импорт</button><button class="button" type="button" data-action="deadline-form">+ Добавить дедлайн</button><input type="file" id="deadlineIcsFile" accept=".ics,text/calendar" hidden></div></div>${weekPicker('deadlines',d=>groups.has(d))}${cards||`<section class="card schedule-day deadline-list">${polytechLoading?'':empty(deadlineWeekMode==='all'?'Нет предстоящих дедлайнов':deadlineWeekMode==='week'?'На этой неделе нет предстоящих дедлайнов':'На этот день нет предстоящих дедлайнов','')}</section>`}`;
     }
     function finance(){const type=financeType,isIncome=type==='income',isSaving=type==='saving',isPositive=isIncome||isSaving,records=data.transactions.map((t,index)=>({...t,index})).filter(t=>t.type===type),total=records.reduce((sum,t)=>sum+expectedThisMonth(t),0),title=isSaving?'накопления':isIncome?'доходы':'расходы',action=isSaving?'Отложить деньги':`Добавить ${isIncome?'доход':'расход'}`,sectionTitle=isSaving?'Накопления':isIncome?'Поступления':'Расходы';return `<div class="entry-head"><div><div class="eyebrow">планируй деньги удобно</div><h1>Финансы</h1><p class="page-sub">Учитывай доходы, расходы и то, что откладываешь.</p></div><button class="button" data-action="${type}-form">+ ${action}</button></div>${budgetWarning()}<div class="segment" role="tablist" aria-label="Раздел финансов"><button type="button" role="tab" aria-selected="${isIncome}" class="segment-button ${isIncome?'active':''}" data-finance-tab="income">Доходы</button><button type="button" role="tab" aria-selected="${type==='expense'}" class="segment-button ${type==='expense'?'active':''}" data-finance-tab="expense">Расходы</button><button type="button" role="tab" aria-selected="${isSaving}" class="segment-button ${isSaving?'active':''}" data-finance-tab="saving">Накопления</button></div><div class="entry-stats"><div class="mini-stat"><div class="v ${isPositive?'positive':'negative'}">${money(total)}</div><div class="l">${title} за этот месяц</div></div><div class="mini-stat"><div class="v">${records.length}</div><div class="l">записей</div></div></div><section class="card"><div class="card-head"><span class="card-title">${sectionTitle}</span><span class="eyebrow">${records.length} ${records.length===1?'запись':'записей'}</span></div>${records.length?financeGroups(records,isIncome?'Доход':isSaving?'Накопления':'Расход',t=>{const r=t.repeat||{frequency:'none'},when=r.frequency==='weekly'?repeatDayLabel(r.weekday):r.frequency==='monthly'?'Каждое '+(r.monthDay||Number((t.date||'').slice(8,10)))+'-е число':formatDate(t.date);return `<div class="list-item transaction-row"><button type="button" class="transaction-open" data-transaction-details="${t.index}" aria-label="Подробнее: ${safe(t.title)}"><span class="tiny-icon ${isIncome?'green':isSaving?'purple':'orange'}">${icons.finance}</span><span class="item-copy"><span class="item-title">${safe(t.title)}</span><span class="item-meta">${safe(when)}${r.frequency!=='none'&&t.date?' · с '+safe(formatDate(t.date)):''}</span></span><span class="money-amount ${isPositive?'positive':'negative'}">${isPositive?'+':'−'}${money(t.amount)}</span></button><button class="icon-button" data-delete="transaction" data-index="${t.index}" aria-label="Удалить запись">×</button></div>`}):empty(isSaving?'Пока нет накоплений':isIncome?'Пока нет доходов':'Пока нет расходов',isSaving?'Добавь сумму, которую откладываешь, и выбери дату или повтор.':isIncome?'Добавь поступление и выбери, когда оно повторяется.':'Добавь трату и выбери, когда она повторяется.')}</section>`}
     function showTransactionDetails(index){const t=data.transactions[index];if(!t)return;const typeLabel=t.type==='income'?'Доход':t.type==='saving'?'Накопление':'Расход',r=t.repeat||{frequency:'none'},schedule=r.frequency==='weekly'?`${repeatDayLabel(r.weekday)}${t.date?' · начиная с '+formatDate(t.date):''}`:r.frequency==='monthly'?`Каждое ${r.monthDay||Number((t.date||'').slice(8,10))}-е число${t.date?' · начиная с '+formatDate(t.date):''}`:`Разово · ${formatDate(t.date)}`,category=t.category||(t.type==='income'?'Доход':t.type==='saving'?'Накопления':'Расход'),amountPrefix=t.type==='expense'?'−':'+';const dialog=$('#transactionDetailDialog');dialog.innerHTML=`<div style="padding:24px;min-width:min(420px,calc(100vw - 40px))"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><div class="eyebrow">${typeLabel}</div><button class="icon-button" type="button" data-close-transaction-details aria-label="Закрыть">×</button></div><h2 style="font-size:22px;margin:14px 0 6px;overflow-wrap:anywhere">${safe(t.title)}</h2><div class="money-amount ${t.type==='expense'?'negative':'positive'}" style="font-size:20px;margin-bottom:20px">${amountPrefix}${money(t.amount)}</div><div style="display:grid;gap:12px;padding:16px;background:#f5f5f2;border-radius:12px"><div><div class="eyebrow">Дата и повтор</div><div style="margin-top:4px">${safe(schedule)}</div></div><div><div class="eyebrow">Категория</div><div style="margin-top:4px">${safe(category)}</div></div></div><div style="display:flex;justify-content:flex-end;gap:8px;margin-top:20px"><button class="button small" type="button" data-edit-transaction="${index}">Редактировать</button></div></div>`;dialog.showModal()}
@@ -713,7 +713,7 @@
     }
 
     const weekSelection={schedule:null,deadlines:null};
-    let deadlineWeekMode='week';
+    let deadlineWeekMode='all';
     const selectedDate=kind=>weekSelection[kind]||todayISO();
     const weekStart=date=>calendarDateAfter(date,-((new Date(date+'T12:00:00Z').getUTCDay()+6)%7));
     const weekDates=date=>Array.from({length:7},(_,i)=>calendarDateAfter(weekStart(date),i));
@@ -728,15 +728,15 @@
       return `<section class="card week-picker ${kind==='deadlines'?'deadline-week':''}" data-week-picker="${kind}" aria-label="Выбор недели">
         <div class="week-top"><button class="icon-button week-arrow" type="button" data-week-shift="-1" aria-label="Предыдущая неделя">‹</button><strong>${safe(range)}</strong><button class="icon-button week-arrow" type="button" data-week-shift="1" aria-label="Следующая неделя">›</button></div>
         <div class="week-days">${dates.map((d,i)=>`<button type="button" class="week-day ${d===today?'is-today':''} ${hasItems(d)?'has-items':''}" data-week-date="${d}" aria-pressed="${d===selected}" aria-label="${safe(fmt(d))}"><span>${weekdayOptions[i][1]}</span><strong>${Number(d.slice(8))}</strong><i class="week-dot" aria-hidden="true"></i></button>`).join('')}</div>
-        <div class="week-footer"><button type="button" class="button ghost small" data-week-today>Сегодня</button>${kind==='deadlines'?`<div class="week-mode"><button class="button ghost small" type="button" data-week-mode="day" aria-pressed="${deadlineWeekMode==='day'}">День</button><button class="button ghost small" type="button" data-week-mode="week" aria-pressed="${deadlineWeekMode==='week'}">Неделя</button></div>`:''}</div></section>`;
+        <div class="week-footer"><button type="button" class="button ghost small" data-week-today>Сегодня</button>${kind==='deadlines'?`<div class="week-mode"><button class="button ghost small" type="button" data-week-mode="day" aria-pressed="${deadlineWeekMode==='day'}">День</button><button class="button ghost small" type="button" data-week-mode="week" aria-pressed="${deadlineWeekMode==='week'}">Неделя</button><button class="button ghost small" type="button" data-week-mode="all" aria-pressed="${deadlineWeekMode==='all'}">Все</button></div>`:''}</div></section>`;
     }
-    function shiftWeek(kind,delta){weekSelection[kind]=calendarDateAfter(selectedDate(kind),delta*7);renderSafe()}
+    function shiftWeek(kind,delta){if(kind==='deadlines'&&deadlineWeekMode==='all')deadlineWeekMode='week';weekSelection[kind]=calendarDateAfter(selectedDate(kind),delta*7);renderSafe()}
     document.addEventListener('click',e=>{
       const picker=e.target.closest('[data-week-picker]');if(!picker)return;
       const kind=picker.dataset.weekPicker,shift=e.target.closest('[data-week-shift]'),date=e.target.closest('[data-week-date]'),mode=e.target.closest('[data-week-mode]');
       if(shift){shiftWeek(kind,Number(shift.dataset.weekShift));return}
       if(date){weekSelection[kind]=date.dataset.weekDate;if(kind==='deadlines')deadlineWeekMode='day'}
-      else if(e.target.closest('[data-week-today]'))weekSelection[kind]=null;
+      else if(e.target.closest('[data-week-today]')){weekSelection[kind]=null;if(kind==='deadlines')deadlineWeekMode='day';}
       else if(mode)deadlineWeekMode=mode.dataset.weekMode;
       else return;
       renderSafe();
@@ -956,7 +956,7 @@
     function updateOfflineReady(){
       const label=$('#offlineReady');
       if(!label)return;
-      const ready=!offlineMode()&&navigator.serviceWorker?.controller?.scriptURL.endsWith('offline-worker.js?v=16')&&window.absurdState?.readCached()?.exists;
+      const ready=!offlineMode()&&navigator.serviceWorker?.controller?.scriptURL.endsWith('offline-worker.js?v=17')&&window.absurdState?.readCached()?.exists;
       label.hidden=!ready;
       if(ready)label.textContent='Офлайн-копия готова на этом устройстве';
     }
@@ -977,7 +977,7 @@
     bind();
     renderSafe();
     updateOfflineNotice();
-    if('serviceWorker' in navigator&&!offlineMode()) navigator.serviceWorker.register('./offline-worker.js?v=16').catch(()=>{});
+    if('serviceWorker' in navigator&&!offlineMode()) navigator.serviceWorker.register('./offline-worker.js?v=17').catch(()=>{});
     const calendarClock=()=>todayISO()+':'+[...data.events,...ruzLessons].map(event=>Number(eventTimePassed(event))).join('')+':'+[...data.deadlines,...botDeadlines()].map(deadline=>deadlineStatus(deadline)).join('|');
     let lastCalendarClock=calendarClock();
     function refreshCalendarClock(){
