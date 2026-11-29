@@ -242,6 +242,17 @@
       .glass-dragging .nav-glass-capsule{transition:background .12s linear;box-shadow:inset 0 2px 5px rgba(255,255,255,.94),0 4px 14px rgba(23,24,22,.16)}
     }
     @media(prefers-reduced-motion:reduce){.nav-glass-capsule{transition:none}}
+
+    @media(max-width:650px){
+      .mobile-nav .nav-caption,.mobile-nav .nav-icon{transform:translateY(var(--lens-lift,0px)) scale(var(--lens-scale,1));transition:transform .28s cubic-bezier(.2,.8,.25,1.2);transform-origin:center}
+      .mobile-nav .nav-glass-capsule{overflow:hidden;scale:1;transition:transform .32s cubic-bezier(.2,.85,.25,1.15),scale .32s cubic-bezier(.2,.85,.25,1.15),background .23s ease,width .25s ease}
+      .nav-glass-capsule::before{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(155deg,rgba(255,255,255,.74),rgba(255,255,255,.03) 42%,rgba(255,255,255,.05) 65%,rgba(255,255,255,.48));pointer-events:none}
+      .glass-pressed .nav-glass-capsule{scale:1.12 1.19;background:color-mix(in srgb,var(--glass-color,#d6fa58) 48%,transparent);-webkit-backdrop-filter:blur(3px) saturate(145%);backdrop-filter:blur(3px) saturate(145%);border-color:rgba(255,255,255,.9);box-shadow:inset 0 2px 5px rgba(255,255,255,.96),inset 0 -2px 5px rgba(23,24,22,.12),0 5px 14px rgba(23,24,22,.19)}
+      .glass-dragging .nav-glass-capsule{scale:calc(1.08 * var(--lens-stretch,1)) 1.19;transition:scale .10s ease-out,background .10s linear}
+      .glass-dragging .nav-caption,.glass-dragging .nav-icon{transition:none}
+      .glass-pressed button.lens-hover{color:#171816}
+    }
+    @media(prefers-reduced-motion:reduce){.mobile-nav .nav-glass-capsule,.mobile-nav .nav-caption,.mobile-nav .nav-icon{transition:none}}
   </style>
 </head>
 <body>
@@ -1019,7 +1030,7 @@
     };
     const navGlassColors={home:'#d6fa58',finance:'#d9d0ff',schedule:'#d6fa58',dreams:'#c7e6ff',goals:'#f3c3d4',deadlines:'#ffd5bb'};
     let glassDrag=null,glassSuppressUntil=0;
-    function glassPosition(nav,button,x=null){
+    function glassPosition(nav,button,x=null,stretch=1){
       const capsule=nav.querySelector('.nav-glass-capsule');if(!capsule)return;capsule.hidden=!button;if(!button)return;
       const bounds=nav.getBoundingClientRect(),rect=button.getBoundingClientRect();
       const width=rect.width;if(!width)return;
@@ -1027,11 +1038,19 @@
       const center=x===null?rect.left+width/2:Math.max(first.left+width/2,Math.min(last.right-width/2,x));
       capsule.style.width=width+'px';capsule.style.transform='translate3d('+(center-bounds.left-nav.clientLeft-width/2)+'px,0,0)';
       capsule.style.setProperty('--glass-color',navGlassColors[button.dataset.page]||'#d6fa58');
+      capsule.style.setProperty('--lens-stretch',String(stretch));
+      for(const b of buttons){
+        const box=b.getBoundingClientRect(),distance=Math.abs(center-box.left-box.width/2);
+        const intensity=x===null?0:Math.max(0,1-distance/(width*.9));
+        b.style.setProperty('--lens-scale',String(1+intensity*.18));
+        b.style.setProperty('--lens-lift',(-intensity*2)+'px');
+        b.classList.toggle('lens-hover',x!==null&&b===button);
+      }
     }
     function initNav(){
       const nav=$('#mobileNav'),source=[...document.querySelectorAll('#sideNav [data-page]')];
       if(!nav.querySelector('.nav-glass-capsule')){
-        nav.innerHTML='<span class="nav-glass-capsule" aria-hidden="true"></span>'+source.map(b=>`<button data-page="${b.dataset.page}"><span class="nav-icon">${icons[b.dataset.page]}</span>${b.textContent.trim()}</button>`).join('');
+        nav.innerHTML='<span class="nav-glass-capsule" aria-hidden="true"></span>'+source.map(b=>`<button data-page="${b.dataset.page}"><span class="nav-icon">${icons[b.dataset.page]}</span><span class="nav-caption">${b.textContent.trim()}</span></button>`).join('');
       }
       const active=page==='grades'?'deadlines':page;
       nav.querySelectorAll('button[data-page]').forEach(b=>{b.classList.toggle('active',b.dataset.page===active);if(b.dataset.page===active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
@@ -1042,19 +1061,21 @@
       const nearest=x=>[...nav.querySelectorAll('button[data-page]')].reduce((best,b)=>{const r=b.getBoundingClientRect(),dist=Math.abs(x-r.left-r.width/2);return !best||dist<best.dist?{b,dist}:best},null)?.b;
       nav.addEventListener('pointerdown',e=>{
         if(e.pointerType!=='touch'&&e.pointerType!=='pen'||!e.isPrimary||!e.target.closest('button[data-page]'))return;
-        glassDrag={id:e.pointerId,startX:e.clientX,startY:e.clientY,moved:false};
+        glassDrag={id:e.pointerId,startX:e.clientX,startY:e.clientY,lastX:e.clientX,lastTime:performance.now(),moved:false};
+        nav.classList.add('glass-pressed');
+        glassPosition(nav,nearest(e.clientX),e.clientX);
       });
       nav.addEventListener('pointermove',e=>{
         const d=glassDrag;if(!d||e.pointerId!==d.id)return;
         if(!d.moved&&Math.abs(e.clientX-d.startX)<6)return;
         if(!d.moved){d.moved=true;nav.setPointerCapture(e.pointerId);nav.classList.add('glass-dragging')}
-        const b=nearest(e.clientX);if(b){d.target=b;glassPosition(nav,b,e.clientX)}
+        const b=nearest(e.clientX);if(b){const now=performance.now(),speed=Math.abs(e.clientX-d.lastX)/Math.max(8,now-d.lastTime);d.lastX=e.clientX;d.lastTime=now;d.target=b;glassPosition(nav,b,e.clientX,1+Math.min(.24,speed*.10))}
       });
-      const finish=(e,cancel)=>{const d=glassDrag;if(!d||e.pointerId!==d.id)return;glassDrag=null;nav.classList.remove('glass-dragging');
+      const finish=(e,cancel)=>{const d=glassDrag;if(!d||e.pointerId!==d.id)return;glassDrag=null;nav.classList.remove('glass-dragging','glass-pressed');
         if(d.moved){glassSuppressUntil=performance.now()+500;if(!cancel&&d.target){navigate(d.target.dataset.page);return}}
         glassPosition(nav,nav.querySelector('button.active'));
       };
-      nav.addEventListener('pointerup',e=>finish(e,false));nav.addEventListener('pointercancel',e=>finish(e,true));nav.addEventListener('lostpointercapture',e=>finish(e,true));
+      nav.addEventListener('pointerup',e=>finish(e,false));nav.addEventListener('pointercancel',e=>finish(e,true));nav.addEventListener('lostpointercapture',e=>{if(e.target===nav)finish(e,true)});
       nav.addEventListener('click',e=>{if(performance.now()<glassSuppressUntil){e.preventDefault();e.stopImmediatePropagation()}},true);
       window.addEventListener('resize',()=>{if(!glassDrag)glassPosition(nav,nav.querySelector('button.active'))});
       if(typeof ResizeObserver!=='undefined')new ResizeObserver(()=>{if(!glassDrag)glassPosition(nav,nav.querySelector('button.active'))}).observe(nav);
@@ -1063,7 +1084,7 @@
     function updateOfflineReady(){
       const label=$('#offlineReady');
       if(!label)return;
-      const ready=!offlineMode()&&navigator.serviceWorker?.controller?.scriptURL.endsWith('offline-worker.js?v=23')&&window.absurdState?.readCached()?.exists;
+      const ready=!offlineMode()&&navigator.serviceWorker?.controller?.scriptURL.endsWith('offline-worker.js?v=24')&&window.absurdState?.readCached()?.exists;
       label.hidden=!ready;
       if(ready)label.textContent='Офлайн-копия готова на этом устройстве';
     }
@@ -1084,7 +1105,7 @@
     bind();
     renderSafe();
     updateOfflineNotice();
-    if('serviceWorker' in navigator&&!offlineMode()) navigator.serviceWorker.register('./offline-worker.js?v=23').catch(()=>{});
+    if('serviceWorker' in navigator&&!offlineMode()) navigator.serviceWorker.register('./offline-worker.js?v=24').catch(()=>{});
     const calendarClock=()=>todayISO()+':'+[...data.events,...ruzLessons].map(event=>Number(eventTimePassed(event))).join('')+':'+[...data.deadlines,...botDeadlines()].map(deadline=>deadlineStatus(deadline)).join('|');
     let lastCalendarClock=calendarClock();
     function refreshCalendarClock(){
