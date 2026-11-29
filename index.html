@@ -206,6 +206,13 @@
     @media(max-width:480px){.week-picker{padding:12px}.week-day strong{font-size:16px}.week-days{gap:2px}}
 
     @media(max-width:650px){.mobile-nav button{border-radius:13px;padding:5px 1px;min-height:43px}.mobile-nav button.active{background:#d6fa58;color:#171816;font-weight:800}.mobile-nav button.active .nav-icon{color:#171816}}
+
+    .week-slider{position:relative;overflow:hidden;touch-action:pan-y}
+    .week-track{display:flex;width:100%;transform:translate3d(-100%,0,0);will-change:transform}
+    .week-pane{flex:0 0 100%;min-width:0}
+    .week-range{display:flex;align-items:center;justify-content:center;height:36px;margin-bottom:12px;padding:0 42px;text-align:center;font-size:15px}
+    .week-slider>.week-arrow{position:absolute;top:0;z-index:1;background:var(--paper)}
+    .week-prev{left:0}.week-next{right:0}
   </style>
 </head>
 <body>
@@ -721,36 +728,65 @@
       return all.filter(e=>e.repeatDays?e.enabled!==false&&date>=(e.startDate||e.date||'0000-00-00')&&e.repeatDays.map(String).includes(String(new Date(date+'T12:00:00Z').getUTCDay())):(e.date||todayISO())===date);
     }
     function weekPicker(kind,hasItems){
-      const selected=selectedDate(kind), dates=weekDates(selected),today=todayISO();
+      const selected=selectedDate(kind),today=todayISO();
       const fmt=d=>new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(d+'T12:00:00Z'));
       const monthDay=d=>new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(d+'T12:00:00Z'));
-      const range=monthDay(dates[0])+' — '+monthDay(dates[6])+', '+dates[6].slice(0,4);
+      const pane=offset=>{
+        const chosen=calendarDateAfter(selected,offset*7),dates=weekDates(chosen);
+        const range=monthDay(dates[0])+' — '+monthDay(dates[6])+', '+dates[6].slice(0,4);
+        return `<div class="week-pane" ${offset?'aria-hidden="true" inert':''}><div class="week-range"><strong>${safe(range)}</strong></div><div class="week-days">${dates.map((d,i)=>`<button type="button" class="week-day ${d===today?'is-today':''} ${hasItems(d)?'has-items':''}" data-week-date="${d}" aria-pressed="${d===chosen}" aria-label="${safe(fmt(d))}"><span>${weekdayOptions[i][1]}</span><strong>${Number(d.slice(8))}</strong><i class="week-dot" aria-hidden="true"></i></button>`).join('')}</div></div>`;
+      };
       return `<section class="card week-picker ${kind==='deadlines'?'deadline-week':''}" data-week-picker="${kind}" aria-label="Выбор недели">
-        <div class="week-top"><button class="icon-button week-arrow" type="button" data-week-shift="-1" aria-label="Предыдущая неделя">‹</button><strong>${safe(range)}</strong><button class="icon-button week-arrow" type="button" data-week-shift="1" aria-label="Следующая неделя">›</button></div>
-        <div class="week-days">${dates.map((d,i)=>`<button type="button" class="week-day ${d===today?'is-today':''} ${hasItems(d)?'has-items':''}" data-week-date="${d}" aria-pressed="${d===selected}" aria-label="${safe(fmt(d))}"><span>${weekdayOptions[i][1]}</span><strong>${Number(d.slice(8))}</strong><i class="week-dot" aria-hidden="true"></i></button>`).join('')}</div>
+        <div class="week-slider"><div class="week-track">${pane(-1)}${pane(0)}${pane(1)}</div><button class="icon-button week-arrow week-prev" type="button" data-week-shift="-1" aria-label="Предыдущая неделя">‹</button><button class="icon-button week-arrow week-next" type="button" data-week-shift="1" aria-label="Следующая неделя">›</button></div>
         <div class="week-footer"><button type="button" class="button ghost small" data-week-today>Сегодня</button>${kind==='deadlines'?`<div class="week-mode"><button class="button ghost small" type="button" data-week-mode="day" aria-pressed="${deadlineWeekMode==='day'}">День</button><button class="button ghost small" type="button" data-week-mode="week" aria-pressed="${deadlineWeekMode==='week'}">Неделя</button><button class="button ghost small" type="button" data-week-mode="all" aria-pressed="${deadlineWeekMode==='all'}">Все</button></div>`:''}</div></section>`;
     }
     function shiftWeek(kind,delta){if(kind==='deadlines'&&deadlineWeekMode==='all')deadlineWeekMode='week';weekSelection[kind]=calendarDateAfter(selectedDate(kind),delta*7);renderSafe()}
     document.addEventListener('click',e=>{
       const picker=e.target.closest('[data-week-picker]');if(!picker)return;
       const kind=picker.dataset.weekPicker,shift=e.target.closest('[data-week-shift]'),date=e.target.closest('[data-week-date]'),mode=e.target.closest('[data-week-mode]');
-      if(shift){shiftWeek(kind,Number(shift.dataset.weekShift));return}
+      if(weekAnimating)return;
+      if(shift){const slider=picker.querySelector('.week-slider');settleWeek({kind,track:slider.querySelector('.week-track'),width:slider.clientWidth},Number(shift.dataset.weekShift));return}
       if(date){weekSelection[kind]=date.dataset.weekDate;if(kind==='deadlines')deadlineWeekMode='day'}
       else if(e.target.closest('[data-week-today]')){weekSelection[kind]=null;if(kind==='deadlines')deadlineWeekMode='day';}
       else if(mode)deadlineWeekMode=mode.dataset.weekMode;
       else return;
       renderSafe();
     });
-    let weekTouch=null;
+    let weekTouch=null,weekAnimating=false;
+    const weekTranslate=(track,dx,width)=>{track.style.transform=`translate3d(${-width+dx}px,0,0)`};
+    function settleWeek(start,delta){
+      if(!start.track.isConnected){weekAnimating=false;return;}
+      weekAnimating=true;
+      const track=start.track,width=start.width;
+      const duration=window.matchMedia('(prefers-reduced-motion: reduce)').matches?0:230;
+      track.style.transition=`transform ${duration}ms cubic-bezier(.2,.8,.25,1)`;
+      weekTranslate(track,-delta*width,width);
+      let finished=false;
+      const finish=()=>{if(finished)return;finished=true;weekAnimating=false;if(!track.isConnected||page!==start.kind)return;if(delta)shiftWeek(start.kind,delta);else{track.style.transition='';track.style.transform=''}};
+      track.addEventListener('transitionend',finish,{once:true});setTimeout(finish,duration+60);
+    }
     document.addEventListener('touchstart',e=>{
-      const picker=e.target.closest('[data-week-picker]');
-      weekTouch=picker&&e.touches.length===1?{kind:picker.dataset.weekPicker,x:e.touches[0].clientX,y:e.touches[0].clientY}:null;
+      const slider=e.target.closest('.week-slider');
+      if(!slider||e.touches.length!==1||weekAnimating||e.target.closest('[data-week-shift]'))return;
+      const picker=slider.closest('[data-week-picker]'),track=slider.querySelector('.week-track'),t=e.touches[0];
+      weekTouch={kind:picker.dataset.weekPicker,track,width:slider.clientWidth,x:t.clientX,y:t.clientY,dx:0,since:performance.now(),axis:null};
     },{passive:true});
-    document.addEventListener('touchcancel',()=>{weekTouch=null},{passive:true});
+    document.addEventListener('touchmove',e=>{
+      const start=weekTouch;if(!start||e.touches.length!==1||!start.track.isConnected)return;
+      const t=e.touches[0],dx=t.clientX-start.x,dy=t.clientY-start.y;
+      if(!start.axis&&Math.max(Math.abs(dx),Math.abs(dy))>7)start.axis=Math.abs(dx)>Math.abs(dy)*1.2?'x':'y';
+      if(start.axis!=='x')return;
+      if(e.cancelable)e.preventDefault();
+      start.dx=Math.max(-start.width,Math.min(start.width,dx));
+      start.track.style.transition='none';weekTranslate(start.track,start.dx,start.width);
+    },{passive:false});
+    document.addEventListener('touchcancel',()=>{const start=weekTouch;weekTouch=null;if(start?.axis==='x')settleWeek(start,0)},{passive:true});
     document.addEventListener('touchend',e=>{
-      const start=weekTouch;weekTouch=null;if(!start||!e.changedTouches.length||page!==start.kind)return;
-      const t=e.changedTouches[0],dx=t.clientX-start.x,dy=t.clientY-start.y;
-      if(Math.abs(dx)>=45&&Math.abs(dx)>Math.abs(dy)*1.5){if(e.cancelable)e.preventDefault();shiftWeek(start.kind,dx<0?1:-1)}
+      const start=weekTouch;weekTouch=null;if(!start||start.axis!=='x'||page!==start.kind)return;
+      if(e.cancelable)e.preventDefault();
+      const dx=start.dx,elapsed=performance.now()-start.since;
+      const commit=Math.abs(dx)>start.width*.28||(Math.abs(dx)>40&&elapsed<300);
+      settleWeek(start,commit?(dx<0?1:-1):0);
     },{passive:false});
     function schedule(){
       const today=todayISO(),date=selectedDate('schedule'),all=calendarEvents(),todayEvents=eventsOn(date,all).sort((a,b)=>(a.time||'').localeCompare(b.time||'')),repeat=all.filter(e=>e.repeatDays).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
@@ -956,7 +992,7 @@
     function updateOfflineReady(){
       const label=$('#offlineReady');
       if(!label)return;
-      const ready=!offlineMode()&&navigator.serviceWorker?.controller?.scriptURL.endsWith('offline-worker.js?v=17')&&window.absurdState?.readCached()?.exists;
+      const ready=!offlineMode()&&navigator.serviceWorker?.controller?.scriptURL.endsWith('offline-worker.js?v=18')&&window.absurdState?.readCached()?.exists;
       label.hidden=!ready;
       if(ready)label.textContent='Офлайн-копия готова на этом устройстве';
     }
@@ -977,7 +1013,7 @@
     bind();
     renderSafe();
     updateOfflineNotice();
-    if('serviceWorker' in navigator&&!offlineMode()) navigator.serviceWorker.register('./offline-worker.js?v=17').catch(()=>{});
+    if('serviceWorker' in navigator&&!offlineMode()) navigator.serviceWorker.register('./offline-worker.js?v=18').catch(()=>{});
     const calendarClock=()=>todayISO()+':'+[...data.events,...ruzLessons].map(event=>Number(eventTimePassed(event))).join('')+':'+[...data.deadlines,...botDeadlines()].map(deadline=>deadlineStatus(deadline)).join('|');
     let lastCalendarClock=calendarClock();
     function refreshCalendarClock(){
