@@ -83,7 +83,8 @@
       cacheRemove(prefix + uid);
     }
     cacheRemove('absurd-cloud-cache:' + uid + ':time');
-    cacheRemove(offlineIdentity);
+    if (cacheRead(offlineIdentity)?.uid === uid) cacheRemove(offlineIdentity);
+    if (typeof caches !== 'undefined') caches.delete('absurd-push-history:' + uid).catch(() => {});
   };
   const decodePolytex = snapshot => {
     const rows = JSON.parse(snapshot);
@@ -286,6 +287,7 @@ ffs+Jl1W616eyMuQQ3+qfvLYYtanP1HJIveGIdX0fteVAgMBAAE=
         let cached = cacheRead(key);
         if (typeof cached === 'string') onChange(cached);
         return ref.onSnapshot({ includeMetadataChanges: true }, doc => {
+          if (auth.currentUser?.uid !== ref.id || !auth.currentUser?.emailVerified) return;
           if (!doc.exists && doc.metadata.fromCache && !doc.metadata.hasPendingWrites) return;
           const botUid = doc.data()?.botUid || '';
           if (!doc.metadata.fromCache && !doc.metadata.hasPendingWrites) {
@@ -319,6 +321,7 @@ ffs+Jl1W616eyMuQQ3+qfvLYYtanP1HJIveGIdX0fteVAgMBAAE=
         const cached = cacheRead(key);
         showSnapshot(cached, true, cached?.savedAt);
         return ref.onSnapshot({ includeMetadataChanges: true }, doc => {
+          if (auth.currentUser?.uid !== ref.id || !auth.currentUser?.emailVerified) return;
           const value = doc.data();
           const fromCache = doc.metadata.fromCache || doc.metadata.hasPendingWrites;
           const savedAt = Date.now();
@@ -359,6 +362,7 @@ ffs+Jl1W616eyMuQQ3+qfvLYYtanP1HJIveGIdX0fteVAgMBAAE=
       async read() {
         const key = cacheKey();
         const record = await stateRef().get({ source: 'server' });
+        if (key !== cacheKey()) throw new Error('Аккаунт изменился.');
         const snapshot = record.exists ? record.data().snapshot : '';
         const state = snapshot ? JSON.parse(snapshot) : {};
         const savedAt = Date.now();
@@ -371,7 +375,7 @@ ffs+Jl1W616eyMuQQ3+qfvLYYtanP1HJIveGIdX0fteVAgMBAAE=
         if (!navigator.onLine) throw new Error('Нет подключения к интернету.');
         const key = cacheKey();
         await stateRef().set({ snapshot });
-        if (auth.currentUser && key === 'absurd-cloud-cache:' + auth.currentUser.uid) {
+        if (auth.currentUser?.emailVerified && key === 'absurd-cloud-cache:' + auth.currentUser.uid) {
           try { localStorage.setItem(key, snapshot); } catch {}
           cacheWrite(key + ':time', Date.now());
           window.dispatchEvent(new Event('absurd:offline-copy-saved'));
@@ -424,8 +428,10 @@ ffs+Jl1W616eyMuQQ3+qfvLYYtanP1HJIveGIdX0fteVAgMBAAE=
       disable: disablePush,
     };
     const signOut = async () => {
+      const uid = auth.currentUser?.uid;
       try { await disablePush(); } catch {}
-      return auth.signOut();
+      await auth.signOut();
+      if (uid) clearOfflineCopy(uid);
     };
     window.absurdAuth = {
       headers: async () => {
@@ -486,6 +492,8 @@ ffs+Jl1W616eyMuQQ3+qfvLYYtanP1HJIveGIdX0fteVAgMBAAE=
       checkEmail.hidden = !unverifiedUser;
       if (user && user.emailVerified) {
         try {
+          const prior = cacheRead(offlineIdentity);
+          if (prior?.uid && prior.uid !== user.uid) clearOfflineCopy(prior.uid);
           activeUid = user.uid;
           cacheWrite(offlineIdentity, { uid: user.uid, email: user.email || '' });
           document.getElementById('accountLabel').textContent = user.email || 'Мой аккаунт';
