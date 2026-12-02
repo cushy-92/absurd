@@ -602,12 +602,23 @@
     }
     function personalBotSetup(){
       if(!polytechLinkKnown || offlineMode() || !window.absurdPolytech.createBotKey)return '';
-      return `<details style="margin-top:16px"><summary>Подключить личного бота СПбПУ</summary>
-        <ol><li>Создай приватную копию <a href="https://github.com/cushy-92/absurd-polytech-bot" target="_blank" rel="noopener noreferrer">шаблона бота на GitHub</a> через Use this template → Create a new repository → Private. Если кнопки шаблона нет, воспользуйся <a href="https://github.com/new/import" target="_blank" rel="noopener noreferrer">Import repository</a> и выбери Private.</li>
-        <li>В копии открой Settings → Secrets and variables → Actions. В Secrets сохрани логин СПбПУ как SDO_USERNAME и пароль как SDO_PASSWORD.</li>
-        <li>Нажми «Создать ключ». Сохрани оба значения там же в Secrets.</li>
-        <li>В Variables добавь RUZ_GROUP_URL со ссылкой на расписание своей группы. Открой Actions, включи автоматические запуски и запусти Preview Moodle deadlines через Run workflow.</li></ol>
-        <button type="button" class="button ghost small" data-personal-bot-key>Создать ключ</button></details>`;
+      return `<details style="margin-top:16px">
+        <summary style="cursor:pointer;font-weight:700">Подключить СПбПУ</summary>
+        <ol style="padding-inline-start:24px;line-height:1.55">
+          <li><a href="https://github.com/cushy-92/absurd-polytech-bot" target="_blank" rel="noopener noreferrer"><strong>Открой шаблон бота</strong></a> и создай приватную копию: <strong>Use this template → Create a new repository → Private</strong>.</li>
+          <li><strong>Добавь данные в копию.</strong> Открой <strong>Settings → Secrets and variables → Actions</strong>. Во вкладке <strong>Secrets</strong> добавь четыре значения:
+            <ul>
+              <li><code>SDO_USERNAME</code> — логин СПбПУ</li>
+              <li><code>SDO_PASSWORD</code> — пароль СПбПУ</li>
+              <li><code>ABSURD_OWNER_UID</code> и <code>ABSURD_BOT_REFRESH_TOKEN</code> — значения по кнопке ниже</li>
+            </ul>
+            <button type="button" class="button ghost small" data-personal-bot-key>Получить ключи подключения</button>
+            <div>Для расписания добавь ссылку на группу во вкладке <strong>Variables</strong> под именем <code>RUZ_GROUP_URL</code>.</div>
+          </li>
+          <li><strong>Запусти бота.</strong> В копии открой <strong>Actions → Preview Moodle deadlines → Run workflow</strong>. Если GitHub попросит включить запуски, нажми <strong>Enable workflows</strong>.</li>
+        </ol>
+        <details><summary>Не вижу кнопку Use this template</summary><p class="page-sub">Открой <a href="https://github.com/new/import" target="_blank" rel="noopener noreferrer">Import repository</a>, вставь адрес шаблона и выбери Private.</p></details>
+      </details>`;
     }
     function polytechPanel(){
       if(!window.absurdPolytech||!window.absurdAuthenticated)return '';
