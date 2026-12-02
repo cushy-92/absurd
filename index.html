@@ -601,15 +601,38 @@
       });
     }
     const studyPortals=[["Общий СДО","lms"],["ИБСиБ","dl-ibmst"],["Гуманитарный","dl-hum"],["Инженерно-строительный","dl-ice"],["Компьютерные науки и кибербезопасность","dl"],["Машиностроение","immet-dist"],["Передовая инженерная школа","dl-iamt"],["Физико-механический","dl-physmech"],["Промышленный менеджмент","dl-imet"],["Электроника и телекоммуникации","dl-et"],["Физическая культура","dl-ifkst"],["Энергетика","dl-iets"],["Физика и математика","dl-phmath"],["Дополнительное образование","dl-ido"],["Проектная деятельность","pd"],["Основы проектной деятельности","opd"],["Аспирантура","portasp"],["Открытые курсы","mooc"]];
+    function personalBotSetup(){
+      if(!polytechLinkKnown || offlineMode() || !window.absurdPolytech.createBotKey)return '';
+      return `<details style="margin-top:16px"><summary>Подключить личного бота СПбПУ</summary>
+        <ol><li>Создай приватную копию <a href="https://github.com/cushy-92/absurd-polytech-bot" target="_blank" rel="noopener noreferrer">шаблона бота на GitHub</a> через Use this template → Create a new repository → Private. Если кнопки шаблона нет, воспользуйся <a href="https://github.com/new/import" target="_blank" rel="noopener noreferrer">Import repository</a> и выбери Private.</li>
+        <li>В копии открой Settings → Secrets and variables → Actions. В Secrets сохрани логин СПбПУ как SDO_USERNAME и пароль как SDO_PASSWORD.</li>
+        <li>Нажми «Создать ключ». Сохрани оба значения там же в Secrets.</li>
+        <li>В Variables добавь RUZ_GROUP_URL со ссылкой на расписание своей группы. Открой Actions, включи автоматические запуски и запусти Preview Moodle deadlines через Run workflow.</li></ol>
+        <button type="button" class="button ghost small" data-personal-bot-key>Создать ключ</button></details>`;
+    }
     function polytechPanel(){
       if(!window.absurdPolytech||!window.absurdAuthenticated)return '';
       const centralConnected=polytechBotUid===window.absurdPolytech.centralUid;
-      const connection=centralConnected?`<div style="margin-top:16px"><strong>PolytexBot подключён</strong><p class="page-sub">Действующее подключение сохранено. После отключения повторное подключение через пароль недоступно.</p><button type="button" class="button ghost small" data-polytech-central-unlink>Отключить PolytexBot</button></div>`:polytechBotUid?`<p class="page-sub">Действующая привязка сохранена.</p><button type="button" class="button ghost small" data-polytech-unlink>Отключить бота</button>`:'';
-      return `<section class="card schedule-day" style="max-width:620px"><h2>Учёба · СПбПУ</h2><p class="page-sub">Входи в СДО на официальном сайте Политеха. Новые подключения через университетский пароль в Absurd приостановлены.</p>${polytechStatus?`<p class="page-sub">${safe(polytechStatus)}</p>`:''}${connection}
+      const connection=centralConnected?`<div style="margin-top:16px"><strong>PolytexBot подключён</strong><p class="page-sub">Действующее подключение сохранено. После отключения повторное подключение через пароль недоступно.</p><button type="button" class="button ghost small" data-polytech-central-unlink>Отключить PolytexBot</button></div>`:polytechBotUid?`<p class="page-sub">Действующая привязка сохранена.</p><button type="button" class="button ghost small" data-polytech-unlink>Отключить бота</button>`:personalBotSetup();
+      return `<section class="card schedule-day" style="max-width:620px"><h2>Учёба · СПбПУ</h2><p class="page-sub">Личный бот переносит в твой аккаунт расписание, дедлайны и оценки.</p>${polytechStatus?`<p class="page-sub">${safe(polytechStatus)}</p>`:''}${connection}
       <details style="margin-top:16px"><summary style="cursor:pointer;font-weight:700">Образовательные порталы СПбПУ</summary><div class="list" style="margin-top:10px">${studyPortals.map(([name,host])=>`<a class="list-item" href="https://${host}.spbstu.ru/" target="_blank" rel="noopener noreferrer"><span class="item-copy"><span class="item-title">${safe(name)}</span><span class="item-meta">${host}.spbstu.ru</span></span></a>`).join('')}</div><p class="page-sub"><a href="https://open.spbstu.ru/sistema-el/" target="_blank" rel="noopener noreferrer">Официальный каталог</a></p></details>
-      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:16px"><button class="button ghost small" type="button" data-go="schedule">Импорт расписания (.ics)</button><button class="button ghost small" type="button" data-go="deadlines">Импорт дедлайнов (.ics)</button></div><p class="page-sub">Если портал предоставляет календарный файл, скачай его и выбери «Импорт» в соответствующем разделе. Автоматический импорт оценок для новых пользователей пока недоступен.</p></section>`;
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:16px"><button class="button ghost small" type="button" data-go="schedule">Импорт расписания (.ics)</button><button class="button ghost small" type="button" data-go="deadlines">Импорт дедлайнов (.ics)</button></div><p class="page-sub">Если портал предоставляет календарный файл, скачай его и выбери «Импорт» в соответствующем разделе.</p></section>`;
     }
     document.addEventListener('click',async event=>{
+      const keyButton=event.target.closest('[data-personal-bot-key]');
+      if(keyButton){
+        if(!polytechLinkKnown || polytechBotUid || offlineMode())return;
+        keyButton.disabled=true;
+        const owner=window.absurdPolytech.ownerUid();
+        try{
+          const key=await window.absurdPolytech.createBotKey();
+          if(window.absurdPolytech.ownerUid()!==owner || key.ownerUid!==owner)return;
+          window.prompt('Скопируй в GitHub Secret ABSURD_OWNER_UID',key.ownerUid);
+          window.prompt('Скопируй в GitHub Secret ABSURD_BOT_REFRESH_TOKEN. Чтобы получить новый ключ, отключи личного бота и подключи снова.',key.refreshToken);
+        }catch{alert('Не удалось создать ключ. Проверь подключение и подтверждение почты.');}
+        finally{keyButton.disabled=false;}
+        return;
+      }
       const centralUnlink=event.target.closest('[data-polytech-central-unlink]');
       if(centralUnlink){
         if(!confirm('Отключить PolytexBot и удалить сохранённые данные синхронизации?'))return;
