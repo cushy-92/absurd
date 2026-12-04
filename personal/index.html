@@ -534,7 +534,7 @@
     let stopPolytechLinks=()=>{};
     let stopPolytechDeadlines=()=>{};
     function safeMoodleUrl(url){
-      return typeof url==='string'&&/^https:\/\/(?:dl-ibmst|lms|dl-hum)\.spbstu\.ru\/mod\/(?:assign|quiz)\/view\.php\?id=\d+$/.test(url);
+      return typeof url==='string'&&/^https:\/\/(?:dl-ibmst|lms|dl-hum)\.spbstu\.ru\/mod\/(?:assign|quiz|assignverbal|workshop)\/view\.php\?id=\d+$/.test(url);
     }
     function botDeadlines(){
       return polytechRows.map(row=>({
