@@ -521,6 +521,7 @@
     }
     function deadlineStatus(deadline, now=new Date()){
       if(deadline.done)return 'Готово';
+      if(deadline.noDeadline||!deadline.date)return '';
       if(deadline.date<todayISO()||(deadline.time&&new Date(deadline.date+'T'+deadline.time)<=now))return 'Просрочено';
       return deadline.date===todayISO()?'Сегодня':'';
     }
@@ -568,7 +569,8 @@
           updateOfflineNotice();
           polytechLoading=false;
           polytechRows=rows.filter(row=>row&&safeMoodleUrl(row.url)&&
-            /^\d{4}-\d{2}-\d{2}$/.test(row.date)&&/^\d{2}:\d{2}$/.test(row.time)&&
+            ((/^\d{4}-\d{2}-\d{2}$/.test(row.date)&&/^\d{2}:\d{2}$/.test(row.time))||
+             (row.noDeadline===true&&!row.date&&!row.time))&&
             typeof row.title==='string'&&/^[a-z0-9.-]+:\d+$/.test(row.key));
           polytechGrades=gradesByPortal;
           ruzLessons=lessons.filter(lesson=>lesson&&typeof lesson.title==='string'&&
@@ -700,7 +702,7 @@
       const opening=/^\d{4}-\d{2}-\d{2}$/.test(deadline.openDate)
         ? `Открытие: ${formatDate(deadline.openDate)}${deadline.openTime?' в '+deadline.openTime:''}` : '';
       return `${subject?`<span class="deadline-subject">${safe(subject)}</span>`:''}
-        <span class="item-meta deadline-meta"><span>${deadline.time?'До '+safe(deadline.time):'Срок без времени'}</span>
+        <span class="item-meta deadline-meta"><span>${deadline.noDeadline?'Скоро…':deadline.time?'До '+safe(deadline.time):'Срок без времени'}</span>
         ${opening?`<span>${safe(opening)}</span>`:''}</span>`;
     }
     function grades(){
@@ -730,10 +732,11 @@
     }
     function deadlines(){
       const rows=[...data.deadlines.map((deadline,index)=>({...deadline,index})),...botDeadlines()]
-        .sort((a,b)=>a.date.localeCompare(b.date)||Number(Boolean(a.done))-Number(Boolean(b.done))||(a.time||'23:59').localeCompare(b.time||'23:59'));
-      const groups=new Map();
+        .sort((a,b)=>(a.date||'9999-12-31').localeCompare(b.date||'9999-12-31')||Number(Boolean(a.done))-Number(Boolean(b.done))||(a.time||'23:59').localeCompare(b.time||'23:59'));
+      const groups=new Map(), withoutDate=[];
       for(const deadline of rows){
         if(deadline.done||deadlineStatus(deadline)==='Просрочено')continue;
+        if(deadline.noDeadline||!deadline.date){withoutDate.push(deadline);continue;}
         if(!groups.has(deadline.date))groups.set(deadline.date,[]);
         groups.get(deadline.date).push(deadline);
       }
@@ -746,7 +749,11 @@
       const renderGroups=source=>[...source].map(([date,items])=>`<section class="card schedule-day deadline-list${date===today?' deadline-day-current':''}"><div class="card-head"><div class="today-heading">${calendarDayHeading(date)}${date===today?'<span class="tag deadline-today">СЕГОДНЯ</span>':''}</div><span class="eyebrow">${items.length} ${countLabel(items.length,'дедлайн','дедлайна','дедлайнов')}</span></div><div class="list">${items.map(renderRow).join('')}</div></section>`).join('');
       const dates=deadlineWeekMode==='week'?weekDates(selectedDate('deadlines')):[selectedDate('deadlines')];
       const cards=renderGroups(deadlineWeekMode==='all'?groups:new Map([...groups].filter(([date])=>dates.includes(date))));
-      return `<div class="entry-head"><div><div class="eyebrow">сроки задач</div><h1>Дедлайны</h1><p class="page-sub">Следи за сроками и отмечай выполненное.</p>${polytechLoading?'<p class="page-sub" role="status">Загружаем дедлайны PolytexBot…</p>':''}</div><div class="calendar-actions"><a class="button ghost small" href="#grades" data-go="grades">Мои оценки</a><button class="button ghost small" type="button" data-import-deadlines>Импорт</button><button class="button" type="button" data-action="deadline-form">+ Добавить дедлайн</button><input type="file" id="deadlineIcsFile" accept=".ics,text/calendar" hidden></div></div>${weekPicker('deadlines',d=>groups.has(d))}${cards||`<section class="card schedule-day deadline-list">${polytechLoading?'':empty(deadlineWeekMode==='all'?'Нет предстоящих дедлайнов':deadlineWeekMode==='week'?'На этой неделе нет предстоящих дедлайнов':'На этот день нет предстоящих дедлайнов','')}</section>`}`;
+      const noDateCard=deadlineWeekMode==='all'&&withoutDate.length
+        ? '<section class="card schedule-day deadline-list"><div class="card-head"><div class="today-heading"><h2>Скоро</h2></div><span class="eyebrow">'+withoutDate.length+' '+countLabel(withoutDate.length,'дедлайн','дедлайна','дедлайнов')+'</span></div><div class="list">'+withoutDate.map(renderRow).join('')+'</div></section>'
+        : '';
+      const allCards=cards+noDateCard;
+      return `<div class="entry-head"><div><div class="eyebrow">сроки задач</div><h1>Дедлайны</h1><p class="page-sub">Следи за сроками и отмечай выполненное.</p>${polytechLoading?'<p class="page-sub" role="status">Загружаем дедлайны PolytexBot…</p>':''}</div><div class="calendar-actions"><a class="button ghost small" href="#grades" data-go="grades">Мои оценки</a><button class="button ghost small" type="button" data-import-deadlines>Импорт</button><button class="button" type="button" data-action="deadline-form">+ Добавить дедлайн</button><input type="file" id="deadlineIcsFile" accept=".ics,text/calendar" hidden></div></div>${weekPicker('deadlines',d=>groups.has(d))}${allCards||`<section class="card schedule-day deadline-list">${polytechLoading?'':empty(deadlineWeekMode==='all'?'Нет предстоящих дедлайнов':deadlineWeekMode==='week'?'На этой неделе нет предстоящих дедлайнов':'На этот день нет предстоящих дедлайнов','')}</section>`}`;
     }
     function finance(){const type=financeType,isIncome=type==='income',isSaving=type==='saving',isPositive=isIncome||isSaving,records=data.transactions.map((t,index)=>({...t,index})).filter(t=>t.type===type),total=records.reduce((sum,t)=>sum+expectedThisMonth(t),0),title=isSaving?'накопления':isIncome?'доходы':'расходы',action=isSaving?'Отложить деньги':`Добавить ${isIncome?'доход':'расход'}`,sectionTitle=isSaving?'Накопления':isIncome?'Поступления':'Расходы';return `<div class="entry-head"><div><div class="eyebrow">планируй деньги удобно</div><h1>Финансы</h1><p class="page-sub">Учитывай доходы, расходы и то, что откладываешь.</p></div><button class="button" data-action="${type}-form">+ ${action}</button></div>${budgetWarning()}<div class="segment" role="tablist" aria-label="Раздел финансов"><button type="button" role="tab" aria-selected="${isIncome}" class="segment-button ${isIncome?'active':''}" data-finance-tab="income">Доходы</button><button type="button" role="tab" aria-selected="${type==='expense'}" class="segment-button ${type==='expense'?'active':''}" data-finance-tab="expense">Расходы</button><button type="button" role="tab" aria-selected="${isSaving}" class="segment-button ${isSaving?'active':''}" data-finance-tab="saving">Накопления</button></div><div class="entry-stats"><div class="mini-stat"><div class="v ${isPositive?'positive':'negative'}">${money(total)}</div><div class="l">${title} за этот месяц</div></div><div class="mini-stat"><div class="v">${records.length}</div><div class="l">записей</div></div></div><section class="card"><div class="card-head"><span class="card-title">${sectionTitle}</span><span class="eyebrow">${records.length} ${records.length===1?'запись':'записей'}</span></div>${records.length?financeGroups(records,isIncome?'Доход':isSaving?'Накопления':'Расход',t=>{const r=t.repeat||{frequency:'none'},when=r.frequency==='weekly'?repeatDayLabel(r.weekday):r.frequency==='monthly'?'Каждое '+(r.monthDay||Number((t.date||'').slice(8,10)))+'-е число':formatDate(t.date);return `<div class="list-item transaction-row"><button type="button" class="transaction-open" data-transaction-details="${t.index}" aria-label="Подробнее: ${safe(t.title)}"><span class="tiny-icon ${isIncome?'green':isSaving?'purple':'orange'}">${icons.finance}</span><span class="item-copy"><span class="item-title">${safe(t.title)}</span><span class="item-meta">${safe(when)}${r.frequency!=='none'&&t.date?' · с '+safe(formatDate(t.date)):''}</span></span><span class="money-amount ${isPositive?'positive':'negative'}">${isPositive?'+':'−'}${money(t.amount)}</span></button><button class="icon-button" data-delete="transaction" data-index="${t.index}" aria-label="Удалить запись">×</button></div>`}):empty(isSaving?'Пока нет накоплений':isIncome?'Пока нет доходов':'Пока нет расходов',isSaving?'Добавь сумму, которую откладываешь, и выбери дату или повтор.':isIncome?'Добавь поступление и выбери, когда оно повторяется.':'Добавь трату и выбери, когда она повторяется.')}</section>`}
     function showTransactionDetails(index){const t=data.transactions[index];if(!t)return;const typeLabel=t.type==='income'?'Доход':t.type==='saving'?'Накопление':'Расход',r=t.repeat||{frequency:'none'},schedule=r.frequency==='weekly'?`${repeatDayLabel(r.weekday)}${t.date?' · начиная с '+formatDate(t.date):''}`:r.frequency==='monthly'?`Каждое ${r.monthDay||Number((t.date||'').slice(8,10))}-е число${t.date?' · начиная с '+formatDate(t.date):''}`:`Разово · ${formatDate(t.date)}`,category=t.category||(t.type==='income'?'Доход':t.type==='saving'?'Накопления':'Расход'),amountPrefix=t.type==='expense'?'−':'+';const dialog=$('#transactionDetailDialog');dialog.innerHTML=`<div style="padding:24px;min-width:min(420px,calc(100vw - 40px))"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><div class="eyebrow">${typeLabel}</div><button class="icon-button" type="button" data-close-transaction-details aria-label="Закрыть">×</button></div><h2 style="font-size:22px;margin:14px 0 6px;overflow-wrap:anywhere">${safe(t.title)}</h2><div class="money-amount ${t.type==='expense'?'negative':'positive'}" style="font-size:20px;margin-bottom:20px">${amountPrefix}${money(t.amount)}</div><div style="display:grid;gap:12px;padding:16px;background:#f5f5f2;border-radius:12px"><div><div class="eyebrow">Дата и повтор</div><div style="margin-top:4px">${safe(schedule)}</div></div><div><div class="eyebrow">Категория</div><div style="margin-top:4px">${safe(category)}</div></div></div><div style="display:flex;justify-content:flex-end;gap:8px;margin-top:20px"><button class="button small" type="button" data-edit-transaction="${index}">Редактировать</button></div></div>`;dialog.showModal()}
