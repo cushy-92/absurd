@@ -171,7 +171,7 @@ const firebaseConfig = {
     }
     const auth = firebase.auth();
     auth.languageCode = 'ru';
-    await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+    const persistSignIn = () => auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
     const CENTRAL_BOT_UID = centralUid;
     const stateRef = () => {
       const user = auth.currentUser;
@@ -291,7 +291,7 @@ const firebaseConfig = {
     document.querySelectorAll('[data-google-signin]').forEach(button => button.addEventListener('click', async () => {
       button.disabled = true;
       try {
-        await auth.signInWithPopup(googleProvider);
+        await persistSignIn();        await auth.signInWithPopup(googleProvider);
       } catch (error) {
         if (error.code === 'auth/popup-blocked' || error.code === 'auth/operation-not-supported-in-this-environment') {
           await auth.signInWithRedirect(googleProvider);
@@ -486,6 +486,7 @@ const firebaseConfig = {
       const password = passwordInput.value;
       submit.disabled = true;
       try {
+        await persistSignIn();
         if (mode === 'signup') {
           const credential = await auth.createUserWithEmailAndPassword(email, password);
           setMode('login');
