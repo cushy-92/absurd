@@ -317,7 +317,12 @@ const firebaseConfig = {
       readCached: readCache,
       async read() {
         const key = cacheKey();
-        const record = await stateRef().get({ source: 'server' });
+        const request = stateRef().get({ source: 'server' });
+        let timer;
+        const timeout = new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error('Сервер долго не отвечает.')), 8000);
+        });
+        const record = await Promise.race([request, timeout]).finally(() => clearTimeout(timer));
         if (key !== cacheKey()) throw new Error('Аккаунт изменился.');
         const snapshot = record.exists ? record.data().snapshot : '';
         const state = snapshot ? JSON.parse(snapshot) : {};
