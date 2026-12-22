@@ -21,7 +21,7 @@
       const label=savedAt?new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short'}).format(new Date(savedAt)):'';
       notice.textContent='Нет подключения к интернету · Только просмотр'+(label?' · Копия от '+label:'');
     }
-    const offlineActions='[data-action],[data-import-ics],[data-import-deadlines],[data-toggle-event],[data-delete],[data-goal],[data-event],[data-deadline-check],[data-polytech-done],[data-goal-step],[data-polytech-central-unlink],[data-polytech-unlink],#deleteNote';
+    const offlineActions='[data-action],[data-import-ics],[data-import-deadlines],[data-toggle-event],[data-delete],[data-goal],[data-event],[data-deadline-check],[data-polytech-done],[data-goal-step],[data-polytech-central-unlink],[data-polytech-unlink],[data-grade-save],#deleteNote';
     function blockOffline(event){
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -34,7 +34,7 @@
       if(offlineMode()&&event.target.closest(offlineActions))blockOffline(event);
     },true);
     document.addEventListener('submit',event=>{
-      if(offlineMode()&&event.target.matches('#modal form,#polytechCentralForm'))blockOffline(event);
+      if(offlineMode()&&event.target.matches('#modal form,#polytechCentralForm,[data-grade-config],[data-grade-oct]'))blockOffline(event);
     },true);
     const safe=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     function save(){localRevision++;render();if(!cloudReady)return;const snapshot=JSON.stringify(data);saveQueue=saveQueue.then(()=>window.absurdState.write(snapshot)).catch(()=>{const toast=document.getElementById('cloudToast');if(toast){toast.textContent='Не удалось сохранить. Проверь подключение и повтори действие.';toast.hidden=false;setTimeout(()=>toast.hidden=true,4500)}})}

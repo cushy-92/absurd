@@ -50,6 +50,25 @@ test('public deadline retains existing manual completion',
 'const data={polytechDone:{a:true}};const polytechRows=[{key:"a"},{key:"b"},{key:"c",completed:true}];',
 'botDeadlines().map(x=>x.done)',[true,false,true]);
 
+test('unverified Moodle total is not PSRO',[common+'grades/model.js'],'',
+'gradeProjection({grade:"87",total:{score:87,min:0,max:100}}).points',null);
+test('confirmed PSRO gap to 5',[common+'grades/model.js'],'',
+'gradeProjection({psro:87.5,assessment:"graded"},{extra:3})',
+{points:87.5,source:"psro",journal:null,assessment:"graded",target:90,gap:2.5,current:4,projected:90.5,projectedGrade:5});
+test('ungraded credit targets 61',[common+'grades/model.js'],'',
+'gradeProjection({psro:60,assessment:"pass"},{extra:1}).projectedGrade',"Зачтено");
+test('legacy numeric grade 5 not assumed to be points',[common+'grades/model.js'],'',
+'gradeProjection({grade:"5"}).points',null);
+test('manual source confirmation and decimal grade thresholds',[common+'grades/model.js'],'',
+'gradeProjection({grade:"88,5"},{assessment:"graded",basis:"confirmed-total"}).gap',1.5);
+test('weighted credit: repository multiplier and interpretation',[common+'grades/model.js'],'',
+'weightedCreditProjection({test1:80,test2:70,other:50,repository:"uploaded"})',
+{base:70,relative:77,absolute:80,min:77,max:80,enough:true,ambiguous:false,gap:0});
+test('weighted credit ambiguity near threshold',[common+'grades/model.js'],'',
+'weightedCreditProjection({test1:52,test2:52,other:52,repository:"uploaded"}).ambiguous',true);
+test('weighted credit does not fill missing components',[common+'grades/model.js'],'',
+'weightedCreditProjection({test1:80,other:50,repository:"uploaded"})',null);
+
 for (const edition of ['', 'personal/']) {
   const html=read(edition+'index.html');
   const version=html.match(/name="absurd-shell-version" content="(\d+)"/)[1];

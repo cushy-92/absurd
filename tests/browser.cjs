@@ -50,7 +50,12 @@ const rows = [{key:'lms:100', title:'Тестовый дедлайн бота', 
   url:'https://lms.spbstu.ru/mod/assign/view.php?id=100', completed:false}];
 const lessons = [{title:'Тестовая пара Политеха', date:today, time:'12:00', endTime:'13:40',
   type:'Практика', place:'Ауд. 100', group:'Тестовая группа'}];
-const grades = {lms:[{subject:'Тестовый предмет', grade:'5'}], hum:[], ibmst:[]};
+const grades = {LMS:[
+  {subject:'Тестовый предмет', grade:'5'},
+  {subject:'Тестовый экзамен',grade:'87,50',courseId:123,psro:87.5,assessment:'graded',
+    total:{score:87.5,min:0,max:100},ruleLinks:[{label:'Правила СДО',url:'https://lms.spbstu.ru/mod/page/view.php?id=17'}]},
+  {subject:'Основы цифровых технологий (тест)',grade:'5',courseId:124,assessment:'pass',components:{test1:80,test2:70,other:50}},
+],HUM:[],IBSIB:[]};
 const uid = 'test-offline-account-123456789';
 const botUid = 'test-bot-id';
 
@@ -165,6 +170,27 @@ async function interactions(page, edition) {
   await checkWrites(page,'notes','Новая заметка');
 }
 
+async function gradeInteractions(page) {
+  await go(page,'grades','Мои оценки');
+  const exam=page.locator('.grade-analysis-card').filter({hasText:'Тестовый экзамен'});
+  await exam.getByText('До 5: 2,5',{exact:true}).waitFor();
+  await exam.locator('summary').first().click();
+  await exam.locator('input[name="extra"]').fill('3');
+  await exam.locator('form[data-grade-config] button[type="submit"]').click();
+  await exam.getByText('90,5/100',{exact:false}).waitFor();
+  await page.waitForFunction(()=>Object.values(window.__writes.at(-1)?.gradeAnalytics||{}).some(x=>x.extra===3));
+  const oct=page.locator('.grade-analysis-card').filter({hasText:'Основы цифровых технологий (тест)'});
+  await oct.locator('summary').last().click();
+  const form=oct.locator('form[data-grade-oct]');
+  await form.locator('input[name="enabled"]').check();
+  await form.locator('select[name="repository"]').selectOption('uploaded');
+  await form.locator('input[name="mandatory"]').check();
+  await form.locator('button[type="submit"]').click();
+  await oct.getByText('77 из 100',{exact:false}).waitFor();
+  await page.waitForFunction(()=>Object.values(window.__writes.at(-1)?.gradeAnalytics||{}).some(x=>x.oct?.repository==='uploaded'));
+  const legacy=page.locator('.grade-analysis-card').filter({hasText:'Тестовый предмет'});
+  await legacy.getByText('Нужны правила/итоговые баллы',{exact:true}).waitFor();
+}
 async function offline(browser,origin) {
   const context = await browser.newContext({timezoneId:'UTC'});
   await context.route('https://**/*',r=>r.fulfill({status:200,contentType:'application/javascript',body:''}));
@@ -266,6 +292,7 @@ async function offline(browser,origin) {
             } finally {await before.context.close();}
           }
           await interactions(current.page,edition);
+          await gradeInteractions(current.page);
           assert.deepEqual(current.errors,[]);
           console.log(edition||'root',mobile?'mobile':'desktop','all eight screens and CRUD passed');
         } finally {await current.context.close();}

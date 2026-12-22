@@ -1,0 +1,47 @@
+    // University scale applies to confirmed 100-point PSRO/final totals, not any Moodle percentage.
+    const gradeScale = { pass:61, good:76, excellent:90 };
+    function gradePoints(value){
+      if(typeof value==='number') return Number.isFinite(value)&&value>=0&&value<=100?value:null;
+      if(typeof value!=='string'||!/^\d{1,3}(?:[.,]\d{1,4})?$/.test(value.trim()))return null;
+      const n=Number(value.trim().replace(',','.'));
+      return Number.isFinite(n)&&n>=0&&n<=100?n:null;
+    }
+    function gradeBookTotal(row){
+      const t=row?.total;
+      return t&&t.min===0&&t.max===100?gradePoints(t.score):null;
+    }
+    function gradeGap(target,score){return Math.max(0,Math.round((target-score)*10000)/10000)}
+    function gradeByPoints(score){
+      return score>=gradeScale.excellent?5:score>=gradeScale.good?4:score>=gradeScale.pass?3:2;
+    }
+    function gradeProjection(row,settings={}){
+      const manual=gradePoints(settings.manualPoints), psro=gradePoints(row?.psro);
+      const journal=gradeBookTotal(row);
+      const confirmed=settings.basis==='confirmed-total'?(row?.total?journal:gradePoints(row?.grade)):null;
+      const source=settings.basis==='manual'&&manual!==null?'manual':psro!==null?'psro':confirmed!==null?'confirmed-total':null;
+      const points=source==='manual'?manual:source==='psro'?psro:source==='confirmed-total'?confirmed:null;
+      const assessment=['pass','graded'].includes(row?.assessment)?row.assessment:['pass','graded'].includes(settings.assessment)?settings.assessment:'unknown';
+      const target=assessment==='pass'?gradeScale.pass:assessment==='graded'?gradeScale.excellent:null;
+      const extra=gradePoints(settings.extra);
+      const projected=points===null||extra===null?null:Math.min(100,Math.round((points+extra)*10000)/10000);
+      return {points,source,journal,assessment,target,
+        gap:points===null||target===null?null:gradeGap(target,points),
+        current:points===null||assessment==='unknown'?null:assessment==='pass'?(points>=gradeScale.pass?'Зачтено':'Ниже порога'):gradeByPoints(points),
+        projected, projectedGrade:projected===null||assessment==='unknown'?null:assessment==='pass'?(projected>=gradeScale.pass?'Зачтено':'Ниже порога'):gradeByPoints(projected)};
+    }
+    function isDigitalTechnologyCourse(subject){
+      return typeof subject==='string'&&(/(?:^|[^а-яё])основы\s+цифровых\s+технологий(?:$|[^а-яё])/i.test(subject)||/^ОЦТ(?:$|[^а-яё])/i.test(subject.trim()));
+    }
+    function weightedCreditProjection(input){
+      const test1=gradePoints(input.test1),test2=gradePoints(input.test2),other=gradePoints(input.other);
+      if([test1,test2,other].some(value=>value===null)||!['uploaded','missing'].includes(input.repository))return null;
+      const base=0.8*((test1+test2)/2)+0.2*other;
+      const direction=input.repository==='uploaded'?1:-1;
+      const rounded=value=>Math.min(100,Math.max(0,Math.round((value+Number.EPSILON)*1e9)/1e9)).toFixed(0);
+      // The course document says 10% of the total; also show a ten-point interpretation when they differ.
+      const relative=Number(rounded(base*(1+0.1*direction)));
+      const absolute=Number(rounded(base+10*direction));
+      const min=Math.min(relative,absolute),max=Math.max(relative,absolute);
+      return {base:Math.round(base*100)/100,relative,absolute,min,max,
+        enough:min>=61, ambiguous:min<61&&max>=61, gap:Math.max(0,61-min)};
+    }
