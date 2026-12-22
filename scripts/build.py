@@ -6,7 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
-VERSION = 39
+VERSION = 40
 ORDER = json.loads((SRC / "app/order.json").read_text(encoding="utf-8"))
 
 
@@ -41,7 +41,7 @@ def auth_source(edition):
 
 
 def css_source(edition):
-    return read("styles/base.css") + "\n" + read("styles/components.css") + read(f"styles/{edition}.css")
+    return read("styles/base.css") + "\n" + read("styles/components.css") + read(f"styles/{edition}.css") + "\n" + read("styles/typography.css")
 
 
 def outputs():

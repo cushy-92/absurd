@@ -112,6 +112,7 @@ async function setup(browser, origin, prefix, edition, mobile) {
   await page.goto(origin + prefix + edition + '#home');
   await page.locator('#cloudLoading').waitFor({state:'detached'});
   assert.ok(await page.evaluate(async()=>{const fonts=await document.fonts.load('600 16px "Golos Text Variable"','Баллы 3/3');return fonts.length>0&&fonts.every(f=>f.status==='loaded')}));
+  assert.ok(await page.evaluate(async()=>{const fonts=await document.fonts.load('700 18px "Manrope Variable"','Баллы 3/3');return fonts.length>0&&fonts.every(f=>f.status==='loaded')}));
   return {context,page,errors};
 }
 
@@ -215,7 +216,8 @@ async function gradeInteractions(page) {
   await legacy.getByText('Расчёт и корректировка итоговой оценки',{exact:true}).click();
   await legacy.getByText('СДО передал значение без шкалы.',{exact:false}).waitFor();
   const journal=page.locator('.grade-analysis-card').filter({hasText:'Тестовый журнал'});
-  await journal.getByText('Журнал: 14/20',{exact:true}).waitFor();
+  await journal.locator('.grade-analysis-value').getByText('14/20',{exact:true}).waitFor();
+  assert.ok(await journal.locator('.grade-analysis-value').evaluate(el=>parseFloat(getComputedStyle(el).fontSize)<=23));
   await journal.getByText('Баллы журнала',{exact:true}).waitFor();
   await journal.getByText('Расчёт и корректировка итоговой оценки',{exact:true}).click();
   await journal.getByText('Шкала журнала: 0–20.',{exact:false}).waitFor();
@@ -223,7 +225,7 @@ async function gradeInteractions(page) {
   await journal.getByText('Оценки за работы · 2',{exact:true}).click();
   await journal.locator('.grade-item-list').getByText('Проверочная 1',{exact:true}).waitFor();
   await journal.locator('.grade-item-list').getByText('-/10',{exact:true}).waitFor();
-  const score=journal.getByText('14/20',{exact:true});
+  const score=journal.locator('.grade-item-score').getByText('14/20',{exact:true});
   await score.waitFor();
   assert.ok(await score.evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>=17));
   assert.equal(await score.evaluate(el=>getComputedStyle(el).textAlign),'right');
@@ -285,6 +287,8 @@ async function gradeInteractions(page) {
   await noGrade.waitFor();
   await page.waitForFunction(()=>window.__writes.at(-1)?.gradeLayout?.hidden?.length===0);
   await go(page,'schedule','Календарь');
+  assert.ok(await page.locator('#content .entry-head .eyebrow').first().evaluate(el=>getComputedStyle(el).fontFamily.includes('Golos Text Variable')));
+  assert.ok(await page.locator('#content h1').evaluate(el=>getComputedStyle(el).fontFamily.includes('Manrope Variable')));
   const meta=page.locator('[data-ruz-details] .item-meta').first();
   await meta.waitFor();
   assert.ok(await meta.evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>=13));
@@ -329,7 +333,7 @@ async function offline(browser,origin) {
       const paths=await page.evaluate(async key=>{
         const cache=await caches.open(key);return (await cache.keys()).map(req=>req.url);
       },'absurd-shell:'+scope+':v'+version);
-      for(const asset of ['', 'app.css?v='+version, 'app.js?v='+version, 'auth-client.js?v=session-restore-2','fonts/golos-text-cyrillic-wght-normal.woff2','fonts/golos-text-latin-wght-normal.woff2'])
+      for(const asset of ['', 'app.css?v='+version, 'app.js?v='+version, 'auth-client.js?v=session-restore-2','fonts/golos-text-cyrillic-wght-normal.woff2','fonts/golos-text-latin-wght-normal.woff2','fonts/manrope-cyrillic-wght-normal.woff2','fonts/manrope-latin-wght-normal.woff2'])
         assert.ok(paths.includes(scope+asset),scope+asset);
     }
     // Keep the two installed scopes open, then disconnect the origin itself.
@@ -343,6 +347,7 @@ async function offline(browser,origin) {
       assert.equal(await page.evaluate(()=>getComputedStyle(document.body).backgroundColor),'rgb(245, 245, 242)');
       await expectText(page,'Тестовый доход');
       assert.ok(await page.evaluate(async()=>{const fonts=await document.fonts.load('600 16px "Golos Text Variable"','Баллы 3/3');return fonts.length>0&&fonts.every(f=>f.status==='loaded')}));
+  assert.ok(await page.evaluate(async()=>{const fonts=await document.fonts.load('700 18px "Manrope Variable"','Баллы 3/3');return fonts.length>0&&fonts.every(f=>f.status==='loaded')}));
       await go(page,'grades','Мои оценки');
       await expectText(page,'Тестовый предмет');
       await go(page,'schedule','Календарь');

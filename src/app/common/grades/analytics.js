@@ -183,7 +183,7 @@
         const range=gradeBookRange(row);
         const journalValue=range?gradeNumber(range.score)+'/'+gradeNumber(range.max):null;
         const missing=!row.grade.trim()||['-','–','—','Нет итогового балла'].includes(row.grade.trim());
-        const value=p.points===null?(journalValue?'Журнал: '+journalValue:missing?'-':row.grade):gradeNumber(p.points)+'/100';
+        const value=p.points===null?(journalValue?journalValue:missing?'-':row.grade):gradeNumber(p.points)+'/100';
         const badge=p.points===null||p.assessment==='unknown'?'neutral':p.gap===0?'good':'attention';
         const label=p.points===null?(range?'Баллы журнала':''):p.assessment==='unknown'?'Баллы для расчёта':
           p.gap===0?(p.assessment==='pass'?'Порог зачёта достигнут':'90 баллов достигнуты'):`До ${p.assessment==='pass'?'зачёта':'5'}: ${gradeNumber(p.gap)}`;
