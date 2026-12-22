@@ -53,6 +53,7 @@ const lessons = [{title:'Тестовая пара Политеха', date:today
   {title:'Тестовая аттестация',date:today,time:'18:00',endTime:'19:00',type:'Зачёт',place:'Ауд. 100',group:'Тестовая группа'}];
 const grades = {LMS:[
   {subject:'Тестовый предмет', grade:'5'},
+  {subject:'Тестовый журнал',grade:'14',courseId:127,total:{score:14,min:0,max:20},items:[{title:'Проверочная 1',grade:'14',score:14,min:0,max:20},{title:'Проверочная 2',grade:'Нет оценки',min:0,max:10}],itemsCount:2},
   {subject:'Тестовая аттестация (тест)',grade:'65',courseId:126,psro:65},
   {subject:'Тестовый экзамен',grade:'87,50',courseId:123,psro:87.5,assessment:'graded',
     total:{score:87.5,min:0,max:100},ruleLinks:[{label:'Правила СДО',url:'https://lms.spbstu.ru/mod/page/view.php?id=17'}]},
@@ -197,7 +198,13 @@ async function gradeInteractions(page) {
   const automated=page.locator('.grade-analysis-card').filter({hasText:'ОЦТ Авто (тест)'});
   await automated.getByText('77 из 100',{exact:false}).waitFor();
   const legacy=page.locator('.grade-analysis-card').filter({hasText:'Тестовый предмет'});
-  await legacy.getByText('Нужны правила/итоговые баллы',{exact:true}).waitFor();
+  await legacy.getByText('Шкала итоговых баллов неизвестна',{exact:true}).waitFor();
+  const journal=page.locator('.grade-analysis-card').filter({hasText:'Тестовый журнал'});
+  await journal.getByText('Журнал: 14/20',{exact:true}).waitFor();
+  assert.equal(await journal.getByRole('progressbar').getAttribute('aria-valuemax'),'20');
+  await journal.getByText('Оценки за работы · 2',{exact:true}).click();
+  await journal.getByText('Проверочная 1',{exact:true}).waitFor();
+  await journal.getByText('14 из 20',{exact:true}).waitFor();
 }
 async function offline(browser,origin) {
   const context = await browser.newContext({timezoneId:'UTC'});

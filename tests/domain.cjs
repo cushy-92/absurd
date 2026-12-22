@@ -78,6 +78,9 @@ test('regular lesson and different subject cannot determine attendance form',[co
 test('different discipline suffix not confused with assessment',[common+'grades/model.js'],'',
 'gradeAssessmentFromSchedule("История медицины",[{title:"История",type:"Экзамен"}])',null);
 
+test('actual journal range shown without assuming 100 point total',[common+'grades/model.js'],'',
+'[gradeBookRange({total:{score:14,min:0,max:20}}),gradeBookTotal({total:{score:14,min:0,max:20}}),gradeProjection({grade:"14",total:{score:14,min:0,max:20}}).points]',
+[{score:14,min:0,max:20},null,null]);
 for (const edition of ['', 'personal/']) {
   const html=read(edition+'index.html');
   const version=html.match(/name="absurd-shell-version" content="(\d+)"/)[1];
