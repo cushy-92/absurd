@@ -21,7 +21,7 @@
       const label=savedAt?new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short'}).format(new Date(savedAt)):'';
       notice.textContent='Нет подключения к интернету · Только просмотр'+(label?' · Копия от '+label:'');
     }
-    const offlineActions='[data-action],[data-import-ics],[data-import-deadlines],[data-toggle-event],[data-delete],[data-goal],[data-event],[data-deadline-check],[data-polytech-done],[data-goal-step],[data-polytech-central-unlink],[data-polytech-unlink],[data-grade-save],#deleteNote';
+    const offlineActions='[data-action],[data-import-ics],[data-import-deadlines],[data-toggle-event],[data-delete],[data-goal],[data-event],[data-deadline-check],[data-polytech-done],[data-goal-step],[data-polytech-central-unlink],[data-polytech-unlink],[data-grade-save],[data-grade-layout],#deleteNote';
     function blockOffline(event){
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -464,6 +464,37 @@
       return {base:Math.round(base*100)/100,relative,absolute,min,max,
         enough:min>=61, ambiguous:min<61&&max>=61, gap:Math.max(0,61-min)};
     }
+
+    // Personal presentation preferences, never changes Moodle data.
+    function gradeLayoutState(raw){
+      const keys=value=>Array.isArray(value)?[...new Set(value.filter(x=>typeof x==='string'&&x.length<=512))].slice(0,2000):[];
+      return {order:keys(raw?.order),hidden:keys(raw?.hidden)};
+    }
+    function gradeLayoutRows(rows,raw){
+      const order=gradeLayoutState(raw).order;
+      const rank=new Map(order.map((key,index)=>[key,index]));
+      return [...rows].sort((a,b)=>(rank.get(a.key)??Infinity)-(rank.get(b.key)??Infinity)||a.subject.localeCompare(b.subject,'ru'));
+    }
+    function gradeVisibleRows(rows,raw){
+      const hidden=new Set(gradeLayoutState(raw).hidden);
+      return gradeLayoutRows(rows,raw).filter(row=>!hidden.has(row.key));
+    }
+    function gradeLayoutChange(rows,raw,key,action){
+      const state=gradeLayoutState(raw);
+      const current=gradeLayoutRows(rows,raw).map(row=>row.key);
+      const index=current.indexOf(key);
+      if(index<0)return state;
+      if(action==='hide')state.hidden=[...new Set([...state.hidden,key])];
+      else if(action==='show')state.hidden=state.hidden.filter(x=>x!==key);
+      else if(action==='up'||action==='down'){
+        const target=index+(action==='up'?-1:1);
+        if(target<0||target>=current.length)return state;
+        [current[index],current[target]]=[current[target],current[index]];
+        const present=new Set(current);
+        state.order=[...current,...state.order.filter(x=>!present.has(x))];
+      }
+      return state;
+    }
     const gradePortalLabels={LMS:'Общий СДО',IBSIB:'ИБСиБ',HUM:'Гуманитарный'};
     const gradeNumber=n=>new Intl.NumberFormat('ru-RU',{maximumFractionDigits:4}).format(n);
     function gradeRows(){
@@ -473,6 +504,37 @@
         .map(row=>{const code=portal.toUpperCase(),fromSdo=['pass','graded'].includes(row.assessment),fromSchedule=(!fromSdo&&!row.assessmentConflict)?gradeAssessmentFromSchedule(row.subject,ruzLessons):null;return {...row,assessment:fromSdo?row.assessment:fromSchedule,assessmentSource:fromSdo?'sdo':fromSchedule?'schedule':null,portal:code,key:JSON.stringify([code,Number.isSafeInteger(row.courseId)&&row.courseId>0?row.courseId:row.subject])}}):[])
         .sort((a,b)=>a.subject.localeCompare(b.subject,'ru'));
     }
+    function gradeManagement(rows){
+      if(!rows.length)return '';
+      const state=gradeLayoutState(data.gradeLayout);
+      const ordered=gradeLayoutRows(rows,state);
+      const hidden=new Set(state.hidden);
+      const hiddenCount=ordered.filter(row=>hidden.has(row.key)).length;
+      const disabled=!cloudReady||offlineMode();
+      return `<details class="card grade-management"><summary>Управление предметами${hiddenCount?' · скрыто '+hiddenCount:''}</summary>
+        <p class="page-sub">Меняй порядок стрелками или скрывай предметы. Оценки в СДО не меняются.</p>
+        <div class="grade-management-list">${ordered.map((row,index)=>{
+          const concealed=hidden.has(row.key);
+          const key=safe(row.key);
+          const btn=(action,text,label,locked=false)=>`<button type="button" class="button ghost small grade-layout-action" data-grade-layout="${action}" data-grade-key="${key}" aria-label="${safe(label+': '+row.subject)}" ${disabled||locked?'disabled':''}>${text}</button>`;
+          return `<div class="grade-management-row${concealed?' concealed':''}"><div class="grade-management-name">${safe(row.subject)}<small>${safe(gradePortalLabels[row.portal]||row.portal)}${concealed?' · скрыт':''}</small></div>
+            <div class="grade-management-actions">${btn('up','↑','Выше',index===0)}${btn('down','↓','Ниже',index===ordered.length-1)}${concealed?btn('show','Показать','Показать'):btn('hide','Скрыть','Скрыть')}</div></div>`;
+        }).join('')}</div></details>`;
+    }
+    document.addEventListener('click',event=>{
+      const button=event.target.closest('[data-grade-layout]');
+      if(!button||!cloudReady||offlineMode()||button.disabled)return;
+      const rows=gradeRows(),key=button.dataset.gradeKey,action=button.dataset.gradeLayout;
+      if(!rows.some(row=>row.key===key)||!['up','down','hide','show'].includes(action))return;
+      data.gradeLayout=gradeLayoutChange(rows,data.gradeLayout,key,action);
+      save();
+      const panel=document.querySelector('.grade-management');
+      if(!panel)return;
+      panel.open=true;
+      const nextAction=action==='hide'?'show':action==='show'?'hide':action;
+      const next=[...panel.querySelectorAll('[data-grade-layout]')].find(el=>el.dataset.gradeKey===key&&el.dataset.gradeLayout===nextAction);
+      if(next&&!next.disabled)next.focus({preventScroll:true});
+    });
     function gradeConfig(key){
       const saved=data.gradeAnalytics;
       const item=saved&&typeof saved==='object'&&!Array.isArray(saved)&&Object.hasOwn(saved,key)?saved[key]:null;
@@ -559,7 +621,7 @@
             </form></details>
           ${digitalCourseCalculator(row,rules)}</article>`;
       }).join('');
-      return `<section class="card grade-summary"><div class="eyebrow">учебная аналитика</div><h2>Успеваемость</h2><div class="grade-summary-grid"><div><strong>${entries.length}</strong><span>предметов в СДО</span></div><div><strong>${journalCount}</strong><span>известна шкала баллов</span></div><div><strong>${formCount}</strong><span>форма аттестации определена</span></div></div><p class="page-sub">Баллы и оценки за работы из СДО. Расчёт итоговой оценки доступен внутри предмета.</p>${graded.length?`<details class="grade-settings"><summary>Ориентир для гранта</summary><p class="page-sub">${excellent} из ${graded.length} оценочных дисциплин с подтверждёнными баллами достигли 90. Обычные зачёты не считаются пятёрками; право на грант определяется итоговой ведомостью и условиями программы.</p></details>`:''}</section><div class="grade-analysis-list">${cards}</div>`;
+      return `<section class="card grade-summary"><div class="eyebrow">учебная аналитика</div><h2>Успеваемость</h2><div class="grade-summary-grid"><div><strong>${entries.length}</strong><span>предметов показано</span></div><div><strong>${journalCount}</strong><span>известна шкала баллов</span></div><div><strong>${formCount}</strong><span>форма аттестации определена</span></div></div><p class="page-sub">Баллы и оценки за работы из СДО. Расчёт итоговой оценки доступен внутри предмета.</p>${graded.length?`<details class="grade-settings"><summary>Ориентир для гранта</summary><p class="page-sub">${excellent} из ${graded.length} оценочных дисциплин с подтверждёнными баллами достигли 90. Обычные зачёты не считаются пятёрками; право на грант определяется итоговой ведомостью и условиями программы.</p></details>`:''}</section><div class="grade-analysis-list">${cards}</div>`;
 
     }
     document.addEventListener('submit',event=>{
@@ -586,11 +648,14 @@
     function grades(){
       const reports=polytechGrades&&typeof polytechGrades==='object'&&!Array.isArray(polytechGrades)
         ? Object.values(polytechGrades).filter(Array.isArray) : [];
-      const rows=gradeRows();
+      const allRows=gradeRows();
+      const rows=gradeVisibleRows(allRows,data.gradeLayout);
       let body;
       if(rows.length){
         body=`<details class="grade-settings"><summary>Исходные оценки СДО</summary><table class="grades-table"><thead><tr><th scope="col">Предмет</th><th scope="col">Оценка</th></tr></thead>
           <tbody>${rows.map(row=>`<tr><td>${safe(row.subject)}</td><td><span class="grade-value">${safe(row.grade)}</span></td></tr>`).join('')}</tbody></table></details>`;
+      }else if(allRows.length){
+        body=empty('Все предметы скрыты','Открой управление предметами, чтобы вернуть нужные.');
       }else if(polytechLoading){
         body='<p role="status">Загружаем оценки…</p>';
       }else if(!polytechBotUid){
@@ -605,7 +670,7 @@
       return `<div class="entry-head"><div><h1>Мои оценки</h1><p class="page-sub">Текущие баллы, правила и сценарии итоговой оценки.</p></div>
         <a class="button ghost small" href="#deadlines" data-go="deadlines">К дедлайнам</a></div>
         ${partial?'<p class="page-sub" role="status">Данные пока получены не со всех порталов СДО.</p>':''}
-        ${gradeAnalytics(rows)}<section class="card grades-card">${body}</section>`;
+        ${gradeManagement(allRows)}${gradeAnalytics(rows)}<section class="card grades-card">${body}</section>`;
     }
     function deadlines(){
       const rows=[...data.deadlines.map((deadline,index)=>({...deadline,index})),...botDeadlines()]
@@ -965,7 +1030,7 @@
     function updateOfflineReady(){
       const label=$('#offlineReady');
       if(!label)return;
-      const ready=!offlineMode()&&navigator.serviceWorker?.controller?.scriptURL===new URL('./offline-worker.js?v=34',location.href).href&&window.absurdState?.readCached()?.exists;
+      const ready=!offlineMode()&&navigator.serviceWorker?.controller?.scriptURL===new URL('./offline-worker.js?v=35',location.href).href&&window.absurdState?.readCached()?.exists;
       label.hidden=!ready;
       if(ready)label.textContent='Офлайн-копия готова на этом устройстве';
     }
@@ -986,7 +1051,7 @@
     bind();
     renderSafe();
     updateOfflineNotice();
-    if('serviceWorker' in navigator&&!offlineMode()) navigator.serviceWorker.register('./offline-worker.js?v=34').catch(()=>{});
+    if('serviceWorker' in navigator&&!offlineMode()) navigator.serviceWorker.register('./offline-worker.js?v=35').catch(()=>{});
     const calendarClock=()=>todayISO()+':'+[...data.events,...ruzLessons].map(event=>Number(eventTimePassed(event))).join('')+':'+[...data.deadlines,...botDeadlines()].map(deadline=>deadlineStatus(deadline)).join('|');
     let lastCalendarClock=calendarClock();
     function refreshCalendarClock(){

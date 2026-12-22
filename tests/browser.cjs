@@ -66,12 +66,12 @@ const botUid = 'test-bot-id';
 
 const mockAuth = `(() => {
   const data = ${JSON.stringify(fixture)};
-  const cached = () => ({ exists:true, state:structuredClone(data), savedAt:1 });
+  const cached = () => ({ exists:true, state:JSON.parse(localStorage.getItem("mock-cloud-state")||JSON.stringify(data)), savedAt:1 });
   window.__writes = [];
   window.absurdState = {
     accountUid: () => ${JSON.stringify(uid)},
     readCached: cached, read: async () => cached(),
-    write: async json => { window.__writes.push(JSON.parse(json)); },
+    write: async json => { localStorage.setItem("mock-cloud-state",json); window.__writes.push(JSON.parse(json)); },
   };
   window.absurdAuth = {signOut: async () => {}};
   window.absurdPolytech = {
@@ -217,6 +217,31 @@ async function gradeInteractions(page) {
   assert.equal(await score.evaluate(el=>getComputedStyle(el).textAlign),'right');
   const noGrade=page.locator('.grade-analysis-card').filter({hasText:'Тестовый курс без баллов'});
   await noGrade.getByText('Нет итогового балла',{exact:true}).waitFor();
+  await page.locator('.grade-management summary').click();
+  const management=page.locator('.grade-management');
+  const first=management.locator('.grade-management-row').first();
+  const before=await first.locator('.grade-management-name').innerText();
+  await first.locator('[data-grade-layout="down"]').click();
+  const movedFirst=await management.locator('.grade-management-row').first().locator('.grade-management-name').innerText();
+  assert.notEqual(movedFirst,before);
+  assert.ok(movedFirst.startsWith(await page.locator('.grade-analysis-card h2').first().innerText()));
+  await page.waitForFunction(()=>window.__writes.at(-1)?.gradeLayout?.order?.length>0);
+  const target=management.locator('.grade-management-row').filter({hasText:'Тестовый курс без баллов'});
+  await target.locator('[data-grade-layout="hide"]').click();
+  assert.equal(await noGrade.count(),0);
+  assert.equal(await page.locator('.grades-table').getByText('Тестовый курс без баллов',{exact:true}).count(),0);
+  await page.waitForFunction(()=>window.__writes.at(-1)?.gradeLayout?.hidden?.length===1);
+  // Cloud snapshot preferences survive reloading the entire app.
+  await page.reload();
+  await page.locator('#cloudLoading').waitFor({state:'detached'});
+  await go(page,'grades','Мои оценки');
+  assert.equal(await noGrade.count(),0);
+  assert.ok(movedFirst.startsWith(await page.locator('.grade-analysis-card h2').first().innerText()));
+  await page.locator('.grade-management summary').click();
+  await target.locator('[data-grade-layout="show"]').click();
+  await noGrade.waitFor();
+  await page.waitForFunction(()=>window.__writes.at(-1)?.gradeLayout?.hidden?.length===0);
+
 }
 async function offline(browser,origin) {
   const context = await browser.newContext({timezoneId:'UTC'});
