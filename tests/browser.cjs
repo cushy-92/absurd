@@ -227,7 +227,9 @@ async function gradeInteractions(page) {
   await journal.locator('.grade-item-list').getByText('-/10',{exact:true}).waitFor();
   const score=journal.locator('.grade-item-score').getByText('14/20',{exact:true});
   await score.waitFor();
-  assert.ok(await score.evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>=17));
+  assert.ok(await score.evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>=15));
+  const scoreStyle=await score.evaluate(el=>{const c=getComputedStyle(el);return [c.fontSize,c.color,c.fontWeight,c.fontFamily]});
+  assert.deepEqual(scoreStyle,await journal.locator('.grade-item-score.empty-score').first().evaluate(el=>{const c=getComputedStyle(el);return [c.fontSize,c.color,c.fontWeight,c.fontFamily]}));
   assert.equal(await score.evaluate(el=>getComputedStyle(el).textAlign),'right');
   const noGrade=page.locator('.grade-analysis-card').filter({hasText:'Тестовый курс без баллов'});
   await noGrade.waitFor();
