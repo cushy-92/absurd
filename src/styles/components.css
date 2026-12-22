@@ -264,7 +264,6 @@
 .grade-forecast strong{font-size:16px;line-height:1.35;color:var(--ink)}.grade-forecast span{font-size:13px;color:var(--muted);line-height:1.4}
 .grade-correction-actions{display:flex;flex-wrap:wrap;gap:8px}.grade-correction-actions button{flex:1;min-width:140px;padding:10px;font-size:13px}
 
-.grade-work-note{display:block;color:var(--muted);font-size:13px;line-height:1.45;margin-top:8px}
 .event-open[data-ruz-details] .item-title{font-size:16px;line-height:1.35;white-space:normal;overflow-wrap:anywhere}
 .event-open[data-ruz-details] .item-meta{font-family:var(--font);font-size:14px;line-height:1.45;margin-top:5px;color:#565950;white-space:normal;overflow-wrap:anywhere}
 @media(max-width:650px){.event-open[data-ruz-details] .item-title{font-size:15px}.event-open[data-ruz-details] .item-meta{font-size:13px}}
@@ -276,12 +275,29 @@
 .grade-control svg{width:20px;height:20px;pointer-events:none}
 .grade-control:hover{background:#eeeee9;color:var(--ink)}.grade-control:disabled{opacity:.35;cursor:default}
 .grade-drag-handle{cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}.grade-drag-handle:active{cursor:grabbing}
-.grade-item-list .grade-item-row{grid-template-columns:34px minmax(0,1fr) minmax(0,38%) 34px;gap:8px}
+.grade-item-list .grade-item-row{grid-template-columns:minmax(0,1fr) minmax(0,42%);gap:12px}
 .grade-dragging{opacity:.55}.grade-drop-before{box-shadow:0 -3px 0 #73884a}.grade-drop-after{box-shadow:0 3px 0 #73884a}
 .grade-hidden-list{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:11px}
 .grade-hidden-list summary{font-size:15px;font-weight:700;cursor:pointer}
-@media(max-width:470px){.grade-control{width:32px;height:32px;padding:4px}.grade-item-list .grade-item-row{grid-template-columns:32px minmax(0,1fr) minmax(0,34%) 32px;gap:5px;padding:9px}.grade-hidden-list .grade-management-row{flex-direction:row;align-items:center}}
+@media(max-width:470px){.grade-control{width:32px;height:32px;padding:4px}.grade-item-list .grade-item-row{grid-template-columns:minmax(0,1fr) minmax(0,42%);gap:8px;padding:9px}.grade-hidden-list .grade-management-row{flex-direction:row;align-items:center}}
 
 .grade-title .eyebrow{text-transform:none;font-size:12px;letter-spacing:.04em}
 
 .button.entry-add{display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;font-size:26px;font-weight:600;line-height:1}
+
+.grade-overview-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0 0}
+.grade-overview-metric{min-width:0;background:#f4f4f0;border:1px solid var(--line);border-radius:14px;padding:13px 15px;display:grid;gap:4px}
+.grade-overview-metric>span{font-size:13px;color:#686b63;overflow-wrap:anywhere}
+.grade-overview-metric>strong{font-size:29px;font-weight:750;line-height:1.15;letter-spacing:-.03em}
+.grade-overview-metric>small,.grade-overview-note{color:var(--muted);font-size:12px;margin:3px 0 0}
+.grade-overview-note{margin-top:9px}
+.grade-overview-results{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:12px;margin-top:12px}
+.grade-result-status,.grade-result-marks{border:1px solid var(--line);border-radius:14px;padding:13px 15px;min-width:0}
+.grade-overview-results h3{margin:0 0 12px;font-size:15px}
+.grade-result-bar{display:flex;height:9px;border-radius:20px;overflow:hidden;background:#eceee9;margin-bottom:12px}
+.grade-result-bar i{display:block;height:100%}.grade-result-bar .done-result,.done-result .grade-status-dot{background:#a6c76b}.grade-result-bar .fail-result,.fail-result .grade-status-dot{background:#dca295}.grade-result-bar .pending-result,.pending-result .grade-status-dot{background:#d9dcd3}
+.grade-status-line{display:grid;grid-template-columns:9px 1fr auto;align-items:center;gap:7px;margin:6px 0;font-size:14px}.grade-status-dot{width:8px;height:8px;border-radius:50%}.grade-status-line strong{font-variant-numeric:tabular-nums}
+.grade-marks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.grade-mark-tile{min-width:0;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:10px;background:#f4f4f0;border-radius:9px;font-size:13px}.grade-mark-tile strong{font-size:17px;font-variant-numeric:tabular-nums}
+.grade-mark-tile.excellent{background:#e5efce}.grade-mark-tile.good{background:#edf1df}.grade-mark-tile.fair{background:#fff0d9}.grade-mark-tile.bad{background:#f8e6e2}
+.grade-overview-prediction .grade-marks{margin-top:10px}
+@media(max-width:650px){.grade-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.grade-overview-metric{padding:10px 12px}.grade-overview-metric>strong{font-size:25px}.grade-overview-results{grid-template-columns:1fr;gap:8px}.grade-result-status,.grade-result-marks{padding:12px}.grade-mark-tile{padding:8px;font-size:12px}}

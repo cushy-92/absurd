@@ -81,7 +81,7 @@ test('different discipline suffix not confused with assessment',[common+'grades/
 test('actual journal range shown without assuming 100 point total',[common+'grades/model.js'],'',
 '[gradeBookRange({total:{score:14,min:0,max:20}}),gradeBookTotal({total:{score:14,min:0,max:20}}),gradeProjection({grade:"14",total:{score:14,min:0,max:20}}).points]',
 [{score:14,min:0,max:20},null,null]);
-test('work ordering, hidden works, new works and restoration',[common+'grades/model.js'],'const rows=[{key:"a",subject:"А"},{key:"b",subject:"Б"},{key:"c",subject:"В"}];',
+test('subject ordering, hidden subjects, new subjects and restoration',[common+'grades/model.js'],'const rows=[{key:"a",subject:"А"},{key:"b",subject:"Б"},{key:"c",subject:"В"}];',
 '(()=>{let pref=gradeLayoutChange(rows,{},"b","up");pref=gradeLayoutChange(rows,pref,"a","hide");const hidden=gradeVisibleRows(rows,pref).map(r=>r.key);const fresh=gradeVisibleRows([...rows,{key:"d",subject:"Г"}],pref).map(r=>r.key);pref=gradeLayoutChange(rows,pref,"a","show");return {hidden,fresh,restored:gradeVisibleRows(rows,pref).map(r=>r.key)}})()',
 {hidden:["b","c"],fresh:["b","c","d"],restored:["b","a","c"]});
 test('automatic conditional forecast only on a known 100-point scale',[common+'grades/model.js'],'',
@@ -89,11 +89,12 @@ test('automatic conditional forecast only on a known 100-point scale',[common+'g
 [{points:82,assessment:"graded",current:4,projected:null,projectedGrade:null},null,null]);
 test('manual correction overrides detected assessment and source',[common+'grades/model.js'],'',
 'gradeProjection({assessment:"pass",psro:78},{basis:"manual",manualPoints:91,assessment:"graded"}).current',5);
-test('work identity survives score changes and duplicate titles are distinguishable',[common+'grades/model.js'],'const items=gradeWorkItems({items:[{title:"Работа",grade:"4"},{title:"Работа",grade:"5"}]});',
-'[items.map(x=>x.key),gradeWorkItems({items:[{title:"Работа",grade:"7"},{title:"Работа",grade:"8"}]}).map(x=>x.key)]',
-[['["Работа",0]','["Работа",1]'],['["Работа",0]','["Работа",1]']]);
 test('drag arbitrary work and subject positions preserves hidden entries',[common+'grades/model.js'],'const rows=[{key:"a"},{key:"b"},{key:"c"},{key:"d"}];',
 'gradeLayoutMove(rows,{hidden:["b"]},"a","d",true)',{order:["b","c","d","a"],hidden:["b"]});
+test('exact exam and differential credit types from schedule',[common+'grades/model.js'],'',
+'[gradeAssessmentKindFromSchedule("Химия",[{title:"Химия",type:"Экзамен"}]),gradeAssessmentKindFromSchedule("История",[{title:"История",type:"Дифференцированный зачёт"}])]', ['exam','diff']);
+test('summary counts actual final marks separately from tentative projections',[common+'grades/model.js'],'const entries=[{row:{assessment:"pass",finalResult:"pass"},rules:{}},{row:{assessment:"graded",assessmentKind:"exam",total:{score:91,min:0,max:100}},rules:{}},{row:{assessment:"graded",assessmentKind:"diff",finalResult:"4"},rules:{}},{row:{grade:"5"},rules:{}}];',
+'gradeSummaryStats(entries)',{total:4,pass:1,exam:1,diff:1,unknown:1,done:2,failed:0,pending:2,marks:{'5':0,'4':1,'3':0,'2':0,pass:1,fail:0},forecast:{'5':1,'4':0,'3':0,'2':0,pass:0,fail:0},forecastCount:1});
 for (const edition of ['', 'personal/']) {
   const html=read(edition+'index.html');
   const version=html.match(/name="absurd-shell-version" content="(\d+)"/)[1];

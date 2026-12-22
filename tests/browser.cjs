@@ -11,7 +11,7 @@ const version = fs.readFileSync(path.join(project,'index.html'),'utf8').match(/n
 const types = {
   '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png',
-  '.webmanifest': 'application/manifest+json',
+  '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2',
 };
 
 let networkDown = false;
@@ -56,8 +56,9 @@ const grades = {LMS:[
   {subject:'Тестовый курс без баллов',grade:'Нет итогового балла',courseId:128,enrollmentOnly:true},
   {subject:'Тестовый авто прогноз',grade:'82',courseId:129,assessment:'graded',total:{score:82,min:0,max:100},items:[{title:'Другая работа',grade:'82',score:82,min:0,max:100}]},
   {subject:'Тестовый журнал',grade:'14',courseId:127,total:{score:14,min:0,max:20},items:[{title:'Проверочная 1',grade:'14',score:14,min:0,max:20},{title:'Проверочная 2',grade:'Нет оценки',min:0,max:10}],itemsCount:2},
-  {subject:'Тестовая аттестация (тест)',grade:'65',courseId:126,psro:65},
-  {subject:'Тестовый экзамен',grade:'87,50',courseId:123,psro:87.5,assessment:'graded',
+  {subject:'Тестовая аттестация (тест)',grade:'65',courseId:126,psro:65,finalResult:'pass'},
+  {subject:'Тестовый диф зачёт',grade:'82',courseId:130,assessment:'graded',assessmentKind:'diff',finalResult:'4'},
+  {subject:'Тестовый экзамен',grade:'87,50',courseId:123,psro:87.5,assessment:'graded',assessmentKind:'exam',
     total:{score:87.5,min:0,max:100},ruleLinks:[{label:'Правила СДО',url:'https://lms.spbstu.ru/mod/page/view.php?id=17'}]},
   {subject:'Основы цифровых технологий (тест)',grade:'5',courseId:124,assessment:'pass',components:{test1:80,test2:70,other:50}},
   {subject:'ОЦТ Авто (тест)',grade:'70',courseId:125,assessment:'pass',octFormula:true,repository:'uploaded',mandatory:true,components:{test1:80,test2:70,other:50}},
@@ -110,6 +111,7 @@ async function setup(browser, origin, prefix, edition, mobile) {
   await context.route('**/auth-client.js?*', r => r.fulfill({status:200,contentType:'application/javascript',body:mockAuth}));
   await page.goto(origin + prefix + edition + '#home');
   await page.locator('#cloudLoading').waitFor({state:'detached'});
+  assert.ok(await page.evaluate(async()=>{const fonts=await document.fonts.load('600 16px "Golos Text Variable"','Баллы 3/3');return fonts.length>0&&fonts.every(f=>f.status==='loaded')}));
   return {context,page,errors};
 }
 
@@ -183,6 +185,10 @@ async function interactions(page, edition) {
 async function gradeInteractions(page) {
   await go(page,'grades','Мои оценки');
   await page.locator('.grade-summary h2').filter({hasText:'Успеваемость'}).waitFor();
+  const summary=page.locator('.grade-summary');
+  assert.equal(await summary.locator('.grade-overview-metric').filter({hasText:'Экзамены'}).locator('strong').innerText(),'1');
+  assert.equal(await summary.locator('.grade-overview-metric').filter({hasText:'Диф. зачёты'}).locator('strong').innerText(),'1');
+  assert.equal(await summary.locator('.grade-status-line.done-result strong').innerText(),'2');
   const fromSchedule=page.locator('.grade-analysis-card').filter({hasText:'Тестовая аттестация (тест)'});
   await fromSchedule.getByText('Порог зачёта достигнут',{exact:true}).waitFor();
   const exam=page.locator('.grade-analysis-card').filter({hasText:'Тестовый экзамен'});
@@ -204,7 +210,7 @@ async function gradeInteractions(page) {
   const automated=page.locator('.grade-analysis-card').filter({hasText:'ОЦТ Авто (тест)'});
   await automated.getByText('77/100',{exact:false}).waitFor();
   const legacy=page.locator('.grade-analysis-card').filter({hasText:'Тестовый предмет'});
-  await legacy.getByText('Данные СДО',{exact:true}).waitFor();
+  assert.equal(await legacy.getByText('Данные СДО',{exact:true}).count(),0);
   assert.equal(await page.locator('.grade-summary a, .grade-analysis-list a').count(),0);
   await legacy.getByText('Расчёт и корректировка итоговой оценки',{exact:true}).click();
   await legacy.getByText('СДО передал значение без шкалы.',{exact:false}).waitFor();
@@ -222,50 +228,32 @@ async function gradeInteractions(page) {
   assert.ok(await score.evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>=17));
   assert.equal(await score.evaluate(el=>getComputedStyle(el).textAlign),'right');
   const noGrade=page.locator('.grade-analysis-card').filter({hasText:'Тестовый курс без баллов'});
-  await noGrade.getByText('Нет итогового балла',{exact:true}).waitFor();
+  await noGrade.waitFor();
+  assert.equal(await noGrade.getByText('Нет итогового балла',{exact:true}).count(),0);
 
   const autoForecast=page.locator('.grade-analysis-card').filter({hasText:'Тестовый авто прогноз'});
   await autoForecast.getByText('Предварительный прогноз: Оценка 4',{exact:true}).waitFor();
+  assert.equal(await autoForecast.getByText('Если баллы журнала совпадают с итоговой шкалой ПСРО.',{exact:true}).count(),0);
   await autoForecast.getByText('Расчёт и корректировка итоговой оценки',{exact:true}).click();
   await autoForecast.locator('select[name="basis"]').selectOption('manual');
   await autoForecast.locator('select[name="assessment"]').selectOption('pass');
   await autoForecast.locator('input[name="manualPoints"]').fill('93');
   await autoForecast.locator('form[data-grade-config] button[type="submit"]').click();
   await autoForecast.getByText('Расчёт по баллам: Зачёт',{exact:true}).waitFor();
+  await autoForecast.locator('select[name="finalResult"]').selectOption('pass');
+  await autoForecast.locator('form[data-grade-config] button[type="submit"]').click();
+  await autoForecast.getByText('Итог: Зачёт',{exact:true}).waitFor();
+  assert.equal(await summary.locator('.grade-status-line.done-result strong').innerText(),'3');
   await autoForecast.getByRole('button',{name:'Вернуть автоматический'}).click();
   await autoForecast.getByText('Предварительный прогноз: Оценка 4',{exact:true}).waitFor();
+  assert.equal(await autoForecast.getByText('Если баллы журнала совпадают с итоговой шкалой ПСРО.',{exact:true}).count(),0);
   assert.equal(await page.locator('.grade-management').count(),0);
   const works=journal.locator('.grade-works');
   if(!await works.evaluate(el=>el.open))await works.locator(':scope > summary').click();
-  const firstWork=works.locator('.grade-item-row').first();
-  const secondWork=works.locator('.grade-item-row').nth(1);
-  const workTitle=await firstWork.locator('.grade-item-title').innerText();
-  const workDrag=firstWork.locator('[data-grade-drag]');
-  await workDrag.scrollIntoViewIfNeeded();
-  const grip=await workDrag.boundingBox(),destination=await secondWork.boundingBox();
-  await page.mouse.move(grip.x+grip.width/2,grip.y+grip.height/2);
-  await page.mouse.down();
-  await page.mouse.move(destination.x+destination.width/2,destination.y+destination.height*.8,{steps:10});
-  await page.mouse.up();
-  assert.notEqual(await works.locator('.grade-item-title').first().innerText(),workTitle);
-  const movedFirst=await works.locator('.grade-item-title').first().innerText();
-  await page.waitForFunction(()=>Object.values(window.__writes.at(-1)?.gradeWorkLayout||{}).some(x=>x.order?.length===2));
-  const target=works.locator('.grade-item-row').filter({hasText:'Проверочная 1'});
-  await target.locator('[data-grade-eye="hide"]').click();
-  assert.equal(await works.locator('.grade-item-list').getByText('Проверочная 1',{exact:true}).count(),0);
-  assert.equal(await noGrade.count(),1);
-  await page.waitForFunction(()=>Object.values(window.__writes.at(-1)?.gradeWorkLayout||{}).some(x=>x.hidden?.length===1));
-  await page.reload();
-  await page.locator('#cloudLoading').waitFor({state:'detached'});
-  await go(page,'grades','Мои оценки');
-  await works.locator(':scope > summary').click();
-  assert.equal(await works.locator('.grade-item-list').getByText('Проверочная 1',{exact:true}).count(),0);
-  const hiddenWorks=works.locator('.grade-hidden-list');
-  await hiddenWorks.locator('summary').click();
-  await hiddenWorks.getByRole('button',{name:'Показать: Проверочная 1'}).click();
-  await works.locator('.grade-item-list').getByText('Проверочная 1',{exact:true}).waitFor();
-  assert.equal(await works.locator('.grade-item-title').first().innerText(),movedFirst);
-  await page.waitForFunction(()=>Object.values(window.__writes.at(-1)?.gradeWorkLayout||{}).some(x=>x.hidden?.length===0));
+  assert.equal(await works.locator('[data-grade-drag], [data-grade-eye]').count(),0);
+  assert.equal(await works.locator('.grade-work-note').count(),0);
+  assert.equal(await works.locator('.grade-item-title').first().innerText(),'Проверочная 1');
+  assert.equal(await works.locator('.grade-item-row').count(),2);
   await autoForecast.locator('.grade-works > summary').click();
   await autoForecast.locator('.grade-item-list').getByText('Другая работа',{exact:true}).waitFor();
   // Course controls are on the actual cards, not an external settings panel.
@@ -291,6 +279,7 @@ async function gradeInteractions(page) {
   await go(page,'grades','Мои оценки');
   assert.equal(await noGrade.count(),0);
   const hiddenCourses=page.locator('.grade-hidden-list[data-hidden-kind="course"]');
+  assert.ok(await hiddenCourses.evaluate(el=>el.previousElementSibling.matches('.grade-analysis-list')));
   await hiddenCourses.locator('summary').click();
   await hiddenCourses.getByRole('button',{name:'Показать: Тестовый курс без баллов'}).click();
   await noGrade.waitFor();
@@ -340,7 +329,7 @@ async function offline(browser,origin) {
       const paths=await page.evaluate(async key=>{
         const cache=await caches.open(key);return (await cache.keys()).map(req=>req.url);
       },'absurd-shell:'+scope+':v'+version);
-      for(const asset of ['', 'app.css?v='+version, 'app.js?v='+version, 'auth-client.js?v=session-restore-2'])
+      for(const asset of ['', 'app.css?v='+version, 'app.js?v='+version, 'auth-client.js?v=session-restore-2','fonts/golos-text-cyrillic-wght-normal.woff2','fonts/golos-text-latin-wght-normal.woff2'])
         assert.ok(paths.includes(scope+asset),scope+asset);
     }
     // Keep the two installed scopes open, then disconnect the origin itself.
@@ -353,6 +342,7 @@ async function offline(browser,origin) {
       assert.equal(await page.evaluate(()=>document.documentElement.hasAttribute('data-offline-shell')),true);
       assert.equal(await page.evaluate(()=>getComputedStyle(document.body).backgroundColor),'rgb(245, 245, 242)');
       await expectText(page,'Тестовый доход');
+      assert.ok(await page.evaluate(async()=>{const fonts=await document.fonts.load('600 16px "Golos Text Variable"','Баллы 3/3');return fonts.length>0&&fonts.every(f=>f.status==='loaded')}));
       await go(page,'grades','Мои оценки');
       await expectText(page,'Тестовый предмет');
       await go(page,'schedule','Календарь');

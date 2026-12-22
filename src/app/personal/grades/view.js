@@ -6,7 +6,7 @@
       let body;
       if(rows.length){
         body=`<details class="grade-settings"><summary>Исходные оценки СДО</summary><table class="grades-table"><thead><tr><th scope="col">Предмет</th><th scope="col">Оценка</th></tr></thead>
-          <tbody>${rows.map(row=>`<tr><td>${safe(row.subject)}</td><td><span class="grade-value">${safe(row.grade)}</span></td></tr>`).join('')}</tbody></table></details>`;
+          <tbody>${rows.map(row=>`<tr><td>${safe(row.subject)}</td><td><span class="grade-value">${safe(row.grade==='Нет итогового балла'?'-':row.grade)}</span></td></tr>`).join('')}</tbody></table></details>`;
       }else if(allRows.length){
         body=empty('Все предметы скрыты','Нужные предметы можно вернуть в разделе скрытых.');
       }else if(polytechLoading){

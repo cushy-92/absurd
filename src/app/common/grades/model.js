@@ -1,6 +1,6 @@
     // University scale applies to confirmed 100-point PSRO/final totals, not any Moodle percentage.
     const gradeScale = { pass:61, good:76, excellent:90 };
-    function gradeAssessmentFromSchedule(subject,lessons){
+    function gradeAssessmentKindFromSchedule(subject,lessons){
       const clean=s=>typeof s==='string'?s.normalize('NFKC').replace(/\s+/g,' ').trim():'';
       const norm=s=>clean(s).toLowerCase().replace(/ё/g,'е');
       const original=clean(subject),name=norm(subject);
@@ -16,16 +16,57 @@
           /^(?:\([^()]{1,100}\)|[А-ЯЁ][а-яё-]+(?: [А-ЯЁ][а-яё-]+){1,2}(?: \([^()]{1,100}\))?)$/.test(suffix);
         if(name!==title&&!annotated)continue;
         // Only explicit assessment types from the official timetable, not regular classes or consultations.
-        let assessment=null;
-        if(/^(?:экзамен|дифференцированн(?:ый|ого) зачет|диф\.? зачет|зачет с оценкой)$/.test(type))assessment='graded';
-        else if(type==='зачет')assessment='pass';
-        if(assessment)matches.push({title,assessment});
+        let kind=null;
+        if(type==='экзамен')kind='exam';
+        else if(/^(?:дифференцированн(?:ый|ого) зачет|диф\.? зачет|зачет с оценкой)$/.test(type))kind='diff';
+        else if(type==='зачет')kind='pass';
+        if(kind)matches.push({title,kind,assessment:kind==='pass'?'pass':'graded'});
       }
       if(!matches.length)return null;
       const longest=Math.max(...matches.map(x=>x.title.length));
       const exact=matches.filter(x=>x.title.length===longest);
       const names=new Set(exact.map(x=>x.title)),forms=new Set(exact.map(x=>x.assessment));
-      return names.size===1&&forms.size===1?exact[0].assessment:null;
+      if(names.size!==1||forms.size!==1)return null;
+      const kinds=new Set(exact.map(x=>x.kind));
+      return kinds.size===1?exact[0].kind:'graded';
+    }
+    function gradeAssessmentFromSchedule(subject,lessons){
+      const kind=gradeAssessmentKindFromSchedule(subject,lessons);
+      return kind==='pass'?'pass':kind?'graded':null;
+    }
+    function gradeAssessmentKind(row,settings={}){
+      const valid=['pass','exam','diff','graded'];
+      if(valid.includes(settings.assessment)){
+        if(settings.assessment==='graded'&&['exam','diff'].includes(row?.assessmentKind))return row.assessmentKind;
+        return settings.assessment;
+      }
+      if(valid.includes(row?.assessmentKind))return row.assessmentKind;
+      return ['pass','graded'].includes(row?.assessment)?row.assessment:'unknown';
+    }
+    const gradeFinalValues=['pass','fail','5','4','3','2'];
+    function gradeFinalResult(row,settings={}){
+      if(gradeFinalValues.includes(settings.finalResult))return {value:settings.finalResult,source:'manual'};
+      if(gradeFinalValues.includes(String(row?.finalResult)))return {value:String(row.finalResult),source:'sdo'};
+      return null;
+    }
+    function gradeSummaryStats(entries){
+      const stats={total:entries.length,pass:0,exam:0,diff:0,unknown:0,done:0,failed:0,pending:0,marks:{'5':0,'4':0,'3':0,'2':0,pass:0,fail:0},forecast:{'5':0,'4':0,'3':0,'2':0,pass:0,fail:0},forecastCount:0};
+      for(const {row,rules} of entries){
+        const kind=gradeAssessmentKind(row,rules);
+        stats[['pass','exam','diff'].includes(kind)?kind:'unknown']++;
+        const final=gradeFinalResult(row,rules);
+        if(final){
+          stats.marks[final.value]++;
+          if(['pass','5','4','3'].includes(final.value))stats.done++;else stats.failed++;
+        }else{
+          stats.pending++;
+          const p=gradeProjection(row,rules);
+          const current=p.current??gradeJournalForecast(row,rules)?.current;
+          const value=typeof current==='number'?String(current):current==='Зачтено'?'pass':current==='Ниже порога'?'fail':null;
+          if(value&&gradeFinalValues.includes(value)){stats.forecast[value]++;stats.forecastCount++}
+        }
+      }
+      return stats;
     }
     function gradePoints(value){
       if(typeof value==='number') return Number.isFinite(value)&&value>=0&&value<=100?value:null;
@@ -52,7 +93,8 @@
       const confirmed=settings.basis==='confirmed-total'?(row?.total?journal:gradePoints(row?.grade)):null;
       const source=settings.basis==='manual'&&manual!==null?'manual':psro!==null?'psro':confirmed!==null?'confirmed-total':null;
       const points=source==='manual'?manual:source==='psro'?psro:source==='confirmed-total'?confirmed:null;
-      const assessment=['pass','graded'].includes(settings.assessment)?settings.assessment:['pass','graded'].includes(row?.assessment)?row.assessment:'unknown';
+      const kind=gradeAssessmentKind(row,settings);
+      const assessment=kind==='pass'?'pass':kind==='unknown'?'unknown':'graded';
       const target=assessment==='pass'?gradeScale.pass:assessment==='graded'?gradeScale.excellent:null;
       const extra=gradePoints(settings.extra);
       const projected=points===null||extra===null?null:Math.min(100,Math.round((points+extra)*10000)/10000);
@@ -127,14 +169,4 @@
       const present=new Set(current);
       state.order=[...next,...state.order.filter(key=>!present.has(key))];
       return state;
-    }
-    function gradeWorkItems(row){
-      const seen=new Map();
-      return (Array.isArray(row?.items)?row.items:[]).filter(item=>typeof item?.title==='string'&&typeof item.grade==='string').slice(0,15).map(item=>{
-        // Identity based on the work name and occurrence, not its changing score.
-        const title=item.title.normalize('NFKC').trim();
-        const occurrence=seen.get(title)||0;
-        seen.set(title,occurrence+1);
-        return {...item,key:JSON.stringify([title,occurrence])};
-      });
     }
