@@ -53,6 +53,7 @@ const lessons = [{title:'Тестовая пара Политеха', date:today
   {title:'Тестовая аттестация',date:today,time:'18:00',endTime:'19:00',type:'Зачёт',place:'Ауд. 100',group:'Тестовая группа'}];
 const grades = {LMS:[
   {subject:'Тестовый предмет', grade:'5'},
+  {subject:'Тестовый курс без баллов',grade:'Нет итогового балла',courseId:128,enrollmentOnly:true},
   {subject:'Тестовый журнал',grade:'14',courseId:127,total:{score:14,min:0,max:20},items:[{title:'Проверочная 1',grade:'14',score:14,min:0,max:20},{title:'Проверочная 2',grade:'Нет оценки',min:0,max:10}],itemsCount:2},
   {subject:'Тестовая аттестация (тест)',grade:'65',courseId:126,psro:65},
   {subject:'Тестовый экзамен',grade:'87,50',courseId:123,psro:87.5,assessment:'graded',
@@ -210,7 +211,12 @@ async function gradeInteractions(page) {
   assert.equal(await journal.getByRole('progressbar').getAttribute('aria-valuemax'),'20');
   await journal.getByText('Оценки за работы · 2',{exact:true}).click();
   await journal.getByText('Проверочная 1',{exact:true}).waitFor();
-  await journal.getByText('14 из 20',{exact:true}).waitFor();
+  const score=journal.getByText('14 из 20',{exact:true});
+  await score.waitFor();
+  assert.ok(await score.evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>=17));
+  assert.equal(await score.evaluate(el=>getComputedStyle(el).textAlign),'right');
+  const noGrade=page.locator('.grade-analysis-card').filter({hasText:'Тестовый курс без баллов'});
+  await noGrade.getByText('Нет итогового балла',{exact:true}).waitFor();
 }
 async function offline(browser,origin) {
   const context = await browser.newContext({timezoneId:'UTC'});
