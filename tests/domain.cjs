@@ -95,6 +95,10 @@ test('exact exam and differential credit types from schedule',[common+'grades/mo
 '[gradeAssessmentKindFromSchedule("Химия",[{title:"Химия",type:"Экзамен"}]),gradeAssessmentKindFromSchedule("История",[{title:"История",type:"Дифференцированный зачёт"}])]', ['exam','diff']);
 test('summary counts actual final marks separately from tentative projections',[common+'grades/model.js'],'const entries=[{row:{assessment:"pass",finalResult:"pass"},rules:{}},{row:{assessment:"graded",assessmentKind:"exam",total:{score:91,min:0,max:100}},rules:{}},{row:{assessment:"graded",assessmentKind:"diff",finalResult:"4"},rules:{}},{row:{grade:"5"},rules:{}}];',
 'gradeSummaryStats(entries)',{total:4,pass:1,exam:1,diff:1,unknown:1,done:2,failed:0,pending:2,marks:{'5':0,'4':1,'3':0,'2':0,pass:1,fail:0},forecast:{'5':1,'4':0,'3':0,'2':0,pass:0,fail:0},forecastCount:1});
+test('engineering graphics weighted model and incomplete inputs',[common+'grades/model.js'],'const v={practice1:90,practice2:90,practice3:90,practice4:80,practice5:80,practice6:80,olympiad:100,attendance:100,control:100};',
+'[graphicsWeightedProjection(v),graphicsWeightedProjection({...v,practice4:null})]',[87.81,null]);
+test('engineering graphics automatic sources and manual corrections',[common+'grades/model.js'],'const row={subject:"Инженерная графика",items:[{title:"Для сдачи работ к практике 1",grade:"80",score:80,min:0,max:100},{title:"Задание 6",grade:"95",score:95,min:0,max:100},{title:"Посещаемость",grade:"50",score:50,min:0,max:50}]};',
+'[graphicsSourceValues(row),graphicsInput(row,{graphics:{overrides:{practice1:92}}}).values.practice1]',[{practice1:80,practice6:95},92]);
 for (const edition of ['', 'personal/']) {
   const html=read(edition+'index.html');
   const version=html.match(/name="absurd-shell-version" content="(\d+)"/)[1];

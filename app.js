@@ -21,7 +21,7 @@
       const label=savedAt?new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short'}).format(new Date(savedAt)):'';
       notice.textContent='Нет подключения к интернету · Только просмотр'+(label?' · Копия от '+label:'');
     }
-    const offlineActions='[data-action],[data-import-ics],[data-import-deadlines],[data-toggle-event],[data-delete],[data-goal],[data-event],[data-deadline-check],[data-polytech-done],[data-goal-step],[data-polytech-central-unlink],[data-polytech-unlink],[data-grade-save],[data-grade-eye],[data-grade-drag],[data-grade-reset],#deleteNote';
+    const offlineActions='[data-action],[data-import-ics],[data-import-deadlines],[data-toggle-event],[data-delete],[data-goal],[data-event],[data-deadline-check],[data-polytech-done],[data-goal-step],[data-polytech-central-unlink],[data-polytech-unlink],[data-grade-save],[data-grade-eye],[data-grade-drag],[data-grade-reset],[data-grade-graphics-reset],#deleteNote';
     function blockOffline(event){
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -34,7 +34,7 @@
       if(offlineMode()&&event.target.closest(offlineActions))blockOffline(event);
     },true);
     document.addEventListener('submit',event=>{
-      if(offlineMode()&&event.target.matches('#modal form,#polytechCentralForm,[data-grade-config],[data-grade-oct]'))blockOffline(event);
+      if(offlineMode()&&event.target.matches('#modal form,#polytechCentralForm,[data-grade-config],[data-grade-oct],[data-grade-graphics]'))blockOffline(event);
     },true);
     const safe=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     function save(){localRevision++;render();if(!cloudReady)return;const snapshot=JSON.stringify(data);saveQueue=saveQueue.then(()=>window.absurdState.write(snapshot)).catch(()=>{const toast=document.getElementById('cloudToast');if(toast){toast.textContent='Не удалось сохранить. Проверь подключение и повтори действие.';toast.hidden=false;setTimeout(()=>toast.hidden=true,4500)}})}
@@ -451,7 +451,7 @@
         }else{
           stats.pending++;
           const p=gradeProjection(row,rules);
-          const current=p.current??gradeJournalForecast(row,rules)?.current;
+          const current=p.current??graphicsForecast(row,rules)?.current??gradeJournalForecast(row,rules)?.current;
           const value=typeof current==='number'?String(current):current==='Зачтено'?'pass':current==='Ниже порога'?'fail':null;
           if(value&&gradeFinalValues.includes(value)){stats.forecast[value]++;stats.forecastCount++}
         }
@@ -496,11 +496,46 @@
     function isDigitalTechnologyCourse(subject){
       return typeof subject==='string'&&(/(?:^|[^а-яё])основы\s+цифровых\s+технологий(?:$|[^а-яё])/i.test(subject)||/^ОЦТ(?:$|[^а-яё])/i.test(subject.trim()));
     }
+    function isEngineeringGraphicsCourse(subject){
+      return typeof subject==='string'&&(/(?:^|[^а-яё])инженерная\s+графика(?:$|[^а-яё])/i.test(subject)||/^Инжграф(?:$|[^а-яё])/i.test(subject.trim()));
+    }
+    const graphicsFields=[['practice1','Практика 1'],['practice2','Практика 2'],['practice3','Практика 3'],['practice4','Практика 4'],['practice5','Практика 5'],['practice6','Практика 6'],['olympiad','Олимпиада'],['attendance','Посещаемость'],['control','Контрольная']];
+    function graphicsSourceValues(row){
+      const found={};
+      for(const item of Array.isArray(row?.items)?row.items:[]){
+        const title=typeof item?.title==='string'?item.title.normalize('NFKC').toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ').trim():'';
+        const practice=title.match(/^(?:для сдачи работ к практике|практика|практическая работа|задание)\s*(?:№\s*)?([1-6])$/);
+        const key=practice?'practice'+practice[1]:/^(?:для сдачи олимпиадных заданий|олимпиада|олимпиадные задания)$/.test(title)?'olympiad':title==='посещаемость'?'attendance':/^(?:контрольная|контрольная работа)$/.test(title)?'control':null;
+        const range=gradeBookRange({total:{score:item.score,min:item.min,max:item.max}});
+        if(key&&range?.min===0&&range.max===100)(found[key]??=[]).push(range.score);
+      }
+      return Object.fromEntries(Object.entries(found).filter(([,v])=>v.length===1).map(([k,v])=>[k,v[0]]));
+    }
+    function graphicsInput(row,settings={}){
+      const auto=graphicsSourceValues(row),manual=settings.graphics?.overrides||{};
+      return {auto,values:Object.fromEntries(graphicsFields.map(([key])=>[key,gradePoints(manual[key])??gradePoints(auto[key])]))};
+    }
+    function graphicsWeightedProjection(values){
+      const scores=Object.fromEntries(graphicsFields.map(([key])=>[key,gradePoints(values[key])]));
+      if(Object.values(scores).some(x=>x===null))return null;
+      const tk1=(scores.practice1+scores.practice2+scores.practice3)*.333*.32857;
+      const tk2=(scores.practice4+scores.practice5+scores.practice6)*.333*.67143;
+      const points=(tk1+tk2)*.66041+scores.olympiad*.1429+scores.attendance*.0714+scores.control*.1143;
+      return Math.round(points*100)/100;
+    }
+    function graphicsForecast(row,settings={}){
+      if(!isEngineeringGraphicsCourse(row?.subject)||settings.graphics?.enabled===false)return null;
+      const points=graphicsWeightedProjection(graphicsInput(row,settings).values);
+      if(points===null)return null;
+      const kind=gradeAssessmentKind(row,settings);
+      const current=kind==='pass'?(points>=61?'Зачтено':'Ниже порога'):kind==='unknown'?null:gradeByPoints(points);
+      return {points,current};
+    }
     function gradeJournalForecast(row,settings={}){
       const actual=gradeProjection(row,settings);
       // A raw grade or a non-100-point journal is not a university PSRO.
       // The ОЦТ-specific formula is handled separately, never replaced by a generic estimate.
-      if(actual.points!==null||actual.journal===null||actual.assessment==='unknown'||isDigitalTechnologyCourse(row?.subject))return null;
+      if(actual.points!==null||actual.journal===null||actual.assessment==='unknown'||isDigitalTechnologyCourse(row?.subject)||isEngineeringGraphicsCourse(row?.subject))return null;
       const hypothetical=gradeProjection(row,{...settings,basis:'confirmed-total'});
       return {points:hypothetical.points,assessment:hypothetical.assessment,current:hypothetical.current,
         projected:hypothetical.projected,projectedGrade:hypothetical.projectedGrade};
@@ -714,6 +749,31 @@
           <button type="submit" class="button small" data-grade-save ${!cloudReady||offlineMode()?'disabled':''}>Пересчитать и сохранить</button>
         </form></details>`;
     }
+    function graphicsCalculator(row,config){
+      if(!isEngineeringGraphicsCourse(row.subject))return '';
+      const {auto,values}=graphicsInput(row,config);
+      const enabled=config.graphics?.enabled!==false;
+      const result=enabled?graphicsWeightedProjection(values):null;
+      const forecast=graphicsForecast(row,config);
+      return `<details class="grade-settings grade-graphics" ${result!==null?'open':''}><summary>Инженерная графика · специальный калькулятор</summary>
+        <p class="page-sub">По таблице расчёта от 19.12: шесть практик с разным весом, олимпиада, посещаемость и контрольная. Коэффициенты восстановлены по примеру таблицы. Проверь, что она относится к твоему курсу.</p>
+        <form data-grade-graphics="${safe(row.key)}" class="grade-rule-fields">
+          <label class="grade-check-label"><input type="checkbox" name="enabled" ${enabled?'checked':''}> Использовать формулу инжграфа</label>
+          <div class="grade-field-grid">${graphicsFields.map(([key,title])=>gradeScoreField(key,title+(gradePoints(auto[key])!==null&&gradePoints(config.graphics?.overrides?.[key])===null?' · СДО':''),values[key])).join('')}</div>
+          <p class="grade-calc-output" aria-live="polite">${result!==null?`<strong>${gradeNumber(result)}/100</strong>${forecast?.current!==null&&forecast?.current!==undefined?' · '+safe(typeof forecast.current==='number'?'Оценка '+forecast.current:forecast.current):''}`:'Недостающие баллы можно указать здесь.'}</p>
+          <div class="grade-correction-actions"><button type="submit" class="button small" data-grade-save ${!cloudReady||offlineMode()?'disabled':''}>Пересчитать и сохранить</button><button type="button" class="button ghost small" data-grade-graphics-reset="${safe(row.key)}" ${!cloudReady||offlineMode()?'disabled':''}>Вернуть оценки СДО</button></div>
+        </form></details>`;
+    }
+    document.addEventListener('click',event=>{
+      const button=event.target.closest('[data-grade-graphics-reset]');
+      if(!button||button.disabled||!cloudReady||offlineMode())return;
+      const key=button.dataset.gradeGraphicsReset;
+      if(!gradeRows().some(row=>row.key===key))return;
+      data.gradeAnalytics={...data.gradeAnalytics,[key]:{...gradeConfig(key),graphics:{enabled:true,overrides:{}}}};
+      save();
+      const replacement=[...document.querySelectorAll('form[data-grade-graphics]')].find(el=>el.dataset.gradeGraphics===key);
+      if(replacement)replacement.closest('details').open=true;
+    });
     const gradeKindLabel=kind=>({pass:'зачёт',exam:'экзамен',diff:'диф. зачёт',graded:'оценочная аттестация'}[kind]||'');
     const gradeFinalLabel=value=>({pass:'Зачёт',fail:'Не зачтено','5':'5','4':'4','3':'3','2':'2'}[value]||'');
     function gradeOverview(entries,totalRows){
@@ -745,7 +805,7 @@
         const range=gradeBookRange(row);
         const journalValue=range?gradeNumber(range.score)+'/'+gradeNumber(range.max):null;
         const missing=!row.grade.trim()||['-','–','—','Нет итогового балла'].includes(row.grade.trim());
-        const value=p.points===null?(journalValue?'Журнал: '+journalValue:missing?'-':row.grade):gradeNumber(p.points)+'/100';
+        const value=p.points===null?(journalValue?journalValue:missing?'-':row.grade):gradeNumber(p.points)+'/100';
         const badge=p.points===null||p.assessment==='unknown'?'neutral':p.gap===0?'good':'attention';
         const label=p.points===null?(range?'Баллы журнала':''):p.assessment==='unknown'?'Баллы для расчёта':
           p.gap===0?(p.assessment==='pass'?'Порог зачёта достигнут':'90 баллов достигнуты'):`До ${p.assessment==='pass'?'зачёта':'5'}: ${gradeNumber(p.gap)}`;
@@ -769,7 +829,7 @@
           `До 61: ${gradeNumber(gradeGap(61,possible))}`:p.assessment==='graded'?
           `До 90: ${gradeNumber(gradeGap(90,possible))}`:
           `Если экзамен/диф. зачёт — до 90: ${gradeNumber(gradeGap(90,possible))}; если обычный зачёт — до 61: ${gradeNumber(gradeGap(61,possible))}`;
-        return `<article class="card grade-analysis-card" data-grade-sort-item="${safe(row.key)}"><div class="grade-analysis-head"><div class="grade-title"><span class="eyebrow">${safe(gradePortalLabels[row.portal]||row.portal)}</span><h2>${safe(row.subject)}</h2><p class="grade-course-meta">Оценка в СДО: <strong>${safe(missing?'-':row.grade)}</strong>${kind!=='unknown'?' · '+gradeKindLabel(kind)+(['pass','graded','exam','diff'].includes(rules.assessment)?' (вручную)':''):''}</p></div><div class="grade-analysis-side"><div class="grade-subject-controls">${gradeDragHandle('course',row.key,'',row.subject)}${gradeEyeButton('course',row.key,'',row.subject)}</div><span class="grade-analysis-value${missing&&!range&&p.points===null?' empty-score':''}">${safe(value)}</span></div></div>
+        return `<article class="card grade-analysis-card" data-grade-sort-item="${safe(row.key)}"><div class="grade-analysis-head"><div class="grade-title"><span class="eyebrow">${safe(gradePortalLabels[row.portal]||row.portal)}</span><h2>${safe(row.subject)}</h2><p class="grade-course-meta">Оценка в СДО: <strong>${safe(missing?'-':row.grade)}</strong>${kind!=='unknown'?' · '+gradeKindLabel(kind):''}</p></div><div class="grade-analysis-side"><div class="grade-subject-controls">${gradeDragHandle('course',row.key,'',row.subject)}${gradeEyeButton('course',row.key,'',row.subject)}</div><span class="grade-analysis-value${missing&&!range&&p.points===null?' empty-score':''}">${safe(value)}</span></div></div>
           ${label?`<div class="grade-analysis-info"><span class="grade-analysis-badge ${badge}">${safe(label)}</span>${p.points!==null?`<small>${safe(src[p.source]||'')}</small>`:''}</div>`:''}
           ${p.points!==null?`<div class="grade-progress" role="progressbar" aria-label="Накопленные баллы" aria-valuenow="${p.points}" aria-valuemin="0" aria-valuemax="100"><span style="width:${p.points}%"></span>${p.target!==null?`<i style="left:${p.target}%"></i>`:''}</div>`:range?`<div class="grade-progress journal-progress" role="progressbar" aria-label="Баллы по журналу СДО" aria-valuenow="${range.score}" aria-valuemin="${range.min}" aria-valuemax="${range.max}"><span style="width:${(range.score-range.min)/(range.max-range.min)*100}%;background:#c9b9e8"></span></div>`:''}
           ${final?`<div class="grade-forecast"><strong>Итог: ${safe(gradeFinalLabel(final.value))}</strong><span>${final.source==='manual'?'Внесено вручную':'Результат из СДО'}</span></div>`:gradeLabel(result)?`<div class="grade-forecast"><strong>${estimate?'Предварительный прогноз':'Расчёт по баллам'}: ${safe(gradeLabel(result))}</strong>${estimate?'':'<span>Не итоговая ведомость.</span>'}</div>`:''}
@@ -787,7 +847,7 @@
               <p class="item-meta">90 — ориентир для пятёрки, 61 — для зачёта. Минимум на экзамене и обязательные работы могут изменить итог. Прогноз является сценарным расчётом, а не гарантией.</p>
               <div class="grade-correction-actions"><button type="submit" class="button small" data-grade-save ${!cloudReady||offlineMode()?'disabled':''}>Сохранить расчёт</button><button type="button" class="button ghost small" data-grade-reset="${safe(row.key)}" ${!cloudReady||offlineMode()?'disabled':''}>Вернуть автоматический</button></div>
             </form></details>
-          ${digitalCourseCalculator(row,rules)}</article>`;
+          ${digitalCourseCalculator(row,rules)}${graphicsCalculator(row,rules)}</article>`;
       }).join('');
       return `${gradeOverview(entries,rows.length)}<div class="grade-analysis-list" data-grade-sort-list="course">${cards||empty('Все предметы скрыты','Нужные предметы можно вернуть ниже.')}</div>${gradeHiddenList('course',rows,gradeLayoutState(data.gradeLayout))}`;
 
@@ -806,12 +866,20 @@
     });
     document.addEventListener('submit',event=>{
       const form=event.target;
-      const key=form.dataset?.gradeConfig||form.dataset?.gradeOct;
+      const key=form.dataset?.gradeConfig||form.dataset?.gradeOct||form.dataset?.gradeGraphics;
       if(!key)return;
       event.preventDefault();
       const row=gradeRows().find(row=>row.key===key);
       if(!cloudReady||offlineMode()||!row)return;
       const values=new FormData(form),previous=gradeConfig(key);
+      if(form.dataset.gradeGraphics!==undefined){
+        const auto=graphicsSourceValues(row),overrides={};
+        for(const [name] of graphicsFields){const value=gradePoints(values.get(name));if(value!==null&&value!==gradePoints(auto[name]))overrides[name]=value;}
+        data.gradeAnalytics={...data.gradeAnalytics,[key]:{...previous,graphics:{enabled:values.has('enabled'),overrides}}};save();
+        const replacement=[...document.querySelectorAll('form[data-grade-graphics]')].find(el=>el.dataset.gradeGraphics===key);
+        if(replacement)replacement.closest('details').open=true;
+        return;
+      }
       const component=name=>gradePoints(row.components?.[name])!==null?null:gradePoints(values.get(name));
       const settings=form.dataset.gradeConfig!==undefined?{...previous,
         assessment:['pass','graded','exam','diff'].includes(values.get('assessment'))?values.get('assessment'):'unknown',
@@ -831,12 +899,9 @@
         ? Object.values(polytechGrades).filter(Array.isArray) : [];
       const allRows=gradeRows();
       const rows=gradeVisibleRows(allRows,data.gradeLayout);
-      let body;
-      if(rows.length){
-        body=`<details class="grade-settings"><summary>Исходные оценки СДО</summary><table class="grades-table"><thead><tr><th scope="col">Предмет</th><th scope="col">Оценка</th></tr></thead>
-          <tbody>${rows.map(row=>`<tr><td>${safe(row.subject)}</td><td><span class="grade-value">${safe(row.grade==='Нет итогового балла'?'-':row.grade)}</span></td></tr>`).join('')}</tbody></table></details>`;
-      }else if(allRows.length){
-        body=empty('Все предметы скрыты','Нужные предметы можно вернуть в разделе скрытых.');
+      let body='';
+      if(allRows.length){
+        // The individual cards already contain the source scores.
       }else if(polytechLoading){
         body='<p role="status">Загружаем оценки…</p>';
       }else if(!polytechBotUid){
@@ -850,7 +915,7 @@
       const partial=reports.length>0&&reports.length<3&&polytechBotUid===window.absurdPolytech?.centralUid;
       return `<div class="entry-head schedule-heading"><div class="schedule-title-row grades-title-row"><div class="grades-title"><a class="calendar-tool" href="#deadlines" data-go="deadlines" aria-label="Вернуться к дедлайнам" title="Вернуться к дедлайнам"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg></a><h1>Мои оценки</h1></div></div><p class="page-sub">Текущие баллы, правила и сценарии итоговой оценки.</p></div>
         ${partial?'<p class="page-sub" role="status">Данные пока получены не со всех порталов СДО.</p>':''}
-        ${gradeAnalytics(allRows)}<section class="card grades-card">${body}</section>`;
+        ${gradeAnalytics(allRows)}${body?`<section class="card grades-card">${body}</section>`:''}`;
     }
     function deadlines(){
       const rows=[...data.deadlines.map((deadline,index)=>({...deadline,index})),...botDeadlines()]
@@ -1018,7 +1083,7 @@
     }}if(kind==='income'||kind==='expense'||kind==='saving')setFinanceFrequency(formEl.querySelector('[data-frequency]').value);$('#modal').showModal();$('#modal form [name="title"]').focus()}
     function setScheduleMode(mode){const formEl=$('#modal form'),once=formEl.querySelector('[data-event-once]'),repeat=formEl.querySelector('[data-event-repeat]');if(!once||!repeat)return;formEl.dataset.scheduleMode=mode;once.hidden=mode!=='once';repeat.hidden=mode!=='repeat';once.querySelectorAll('input').forEach(x=>x.disabled=mode!=='once');repeat.querySelectorAll('input').forEach(x=>x.disabled=mode!=='repeat');const start=repeat.querySelector('[name=repeatStart]');if(start)start.disabled=mode!=='repeat';formEl.querySelectorAll('[data-schedule-mode]').forEach(b=>b.classList.toggle('active',b.dataset.scheduleMode===mode))}
     function setFinanceFrequency(value){const formEl=$('#modal form'),weekly=formEl.querySelector('.repeat-weekly'),monthly=formEl.querySelector('.repeat-monthly');if(!weekly||!monthly)return;weekly.hidden=value!=='weekly';monthly.hidden=value!=='monthly';weekly.querySelector('select').disabled=value!=='weekly';monthly.querySelector('input').disabled=value!=='monthly';const label=formEl.querySelector('[data-date-label]');if(label)label.textContent=value==='none'?'Дата':'Начать с даты'}
-    function account(){const email=$('#accountEmail').textContent.trim()||'—';const initial=(email[0]||'A').toUpperCase();return `<div class="entry-head"><div><div class="eyebrow">профиль</div><h1>Личный аккаунт</h1></div></div><section class="card" style="max-width:620px"><div style="display:flex;align-items:center;gap:14px"><div class="avatar" style="width:48px;height:48px;font-size:16px">${safe(initial)}</div><div><div style="font-weight:700;word-break:break-word">${safe(email)}</div><div class="item-meta" style="margin-top:5px">Email подтверждён</div></div></div><p class="item-meta" style="margin:20px 0 16px;line-height:1.6">Ваши цели сохраняются в этом аккаунте.</p><button class="button ghost small" type="button" data-account-logout>Выйти из аккаунта</button><p id="offlineReady" class="item-meta" role="status" hidden></p></section>${polytechPanel()}${pushPanel()}`}
+    function account(){const email=$('#accountEmail').textContent.trim()||'—';const initial=(email[0]||'A').toUpperCase();return `<div class="entry-head"><div><div class="eyebrow">профиль</div><h1>Личный аккаунт</h1></div></div><div class="account-stack"><section class="card"><div style="display:flex;align-items:center;gap:14px"><div class="avatar" style="width:48px;height:48px;font-size:16px">${safe(initial)}</div><div><div style="font-weight:700;word-break:break-word">${safe(email)}</div><div class="item-meta" style="margin-top:5px">Email подтверждён</div></div></div><p class="item-meta" style="margin:20px 0 16px;line-height:1.6">Ваши цели сохраняются в этом аккаунте.</p><button class="button ghost small" type="button" data-account-logout>Выйти из аккаунта</button><p id="offlineReady" class="item-meta" role="status" hidden></p></section>${polytechPanel()}${pushPanel()}</div>`}
     function pushPanel(){
       if(!window.absurdPush||offlineMode())return '';
       return '<section class="card notification-settings"><div><strong>Пуш-уведомления</strong><p class="page-sub">О дедлайнах PolytexBot за сутки до срока.</p><p data-push-status class="item-meta" role="status"></p></div><button class="button small" type="button" data-push-toggle disabled>Включить уведомления</button></section>';
@@ -1211,7 +1276,7 @@
     function updateOfflineReady(){
       const label=$('#offlineReady');
       if(!label)return;
-      const ready=!offlineMode()&&navigator.serviceWorker?.controller?.scriptURL===new URL('./offline-worker.js?v=39',location.href).href&&window.absurdState?.readCached()?.exists;
+      const ready=!offlineMode()&&navigator.serviceWorker?.controller?.scriptURL===new URL('./offline-worker.js?v=40',location.href).href&&window.absurdState?.readCached()?.exists;
       label.hidden=!ready;
       if(ready)label.textContent='Офлайн-копия готова на этом устройстве';
     }
@@ -1232,7 +1297,7 @@
     bind();
     renderSafe();
     updateOfflineNotice();
-    if('serviceWorker' in navigator&&!offlineMode()) navigator.serviceWorker.register('./offline-worker.js?v=39').catch(()=>{});
+    if('serviceWorker' in navigator&&!offlineMode()) navigator.serviceWorker.register('./offline-worker.js?v=40').catch(()=>{});
     const calendarClock=()=>todayISO()+':'+[...data.events,...ruzLessons].map(event=>Number(eventTimePassed(event))).join('')+':'+[...data.deadlines,...botDeadlines()].map(deadline=>deadlineStatus(deadline)).join('|');
     let lastCalendarClock=calendarClock();
     function refreshCalendarClock(){

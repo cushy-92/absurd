@@ -58,6 +58,7 @@ const grades = {LMS:[
   {subject:'Тестовый журнал',grade:'14',courseId:127,total:{score:14,min:0,max:20},items:[{title:'Проверочная 1',grade:'14',score:14,min:0,max:20},{title:'Проверочная 2',grade:'Нет оценки',min:0,max:10}],itemsCount:2},
   {subject:'Тестовая аттестация (тест)',grade:'65',courseId:126,psro:65,finalResult:'pass'},
   {subject:'Тестовый диф зачёт',grade:'82',courseId:130,assessment:'graded',assessmentKind:'diff',finalResult:'4'},
+  {subject:'Инженерная графика (тест)',grade:'-',courseId:131,assessment:'graded',assessmentKind:'diff',items:[...Array.from({length:6},(_,i)=>({title:'Практика '+(i+1),grade:i<3?'90':'80',score:i<3?90:80,min:0,max:100})),...['Олимпиада','Посещаемость','Контрольная'].map(title=>({title,grade:'100',score:100,min:0,max:100}))]},
   {subject:'Тестовый экзамен',grade:'87,50',courseId:123,psro:87.5,assessment:'graded',assessmentKind:'exam',
     total:{score:87.5,min:0,max:100},ruleLinks:[{label:'Правила СДО',url:'https://lms.spbstu.ru/mod/page/view.php?id=17'}]},
   {subject:'Основы цифровых технологий (тест)',grade:'5',courseId:124,assessment:'pass',components:{test1:80,test2:70,other:50}},
@@ -76,6 +77,7 @@ const mockAuth = `(() => {
     write: async json => { localStorage.setItem("mock-cloud-state",json); window.__writes.push(JSON.parse(json)); },
   };
   window.absurdAuth = {signOut: async () => {}};
+  window.absurdPush = {status:async()=> 'on',enable:async()=>{},disable:async()=>{}};
   window.absurdPolytech = {
     centralUid: ${JSON.stringify(botUid)},
     ownerUid: () => ${JSON.stringify(uid)},
@@ -112,6 +114,7 @@ async function setup(browser, origin, prefix, edition, mobile) {
   await page.goto(origin + prefix + edition + '#home');
   await page.locator('#cloudLoading').waitFor({state:'detached'});
   assert.ok(await page.evaluate(async()=>{const fonts=await document.fonts.load('600 16px "Golos Text Variable"','Баллы 3/3');return fonts.length>0&&fonts.every(f=>f.status==='loaded')}));
+  assert.ok(await page.evaluate(async()=>{const fonts=await document.fonts.load('700 18px "Manrope Variable"','Баллы 3/3');return fonts.length>0&&fonts.every(f=>f.status==='loaded')}));
   return {context,page,errors};
 }
 
@@ -187,7 +190,7 @@ async function gradeInteractions(page) {
   await page.locator('.grade-summary h2').filter({hasText:'Успеваемость'}).waitFor();
   const summary=page.locator('.grade-summary');
   assert.equal(await summary.locator('.grade-overview-metric').filter({hasText:'Экзамены'}).locator('strong').innerText(),'1');
-  assert.equal(await summary.locator('.grade-overview-metric').filter({hasText:'Диф. зачёты'}).locator('strong').innerText(),'1');
+  assert.equal(await summary.locator('.grade-overview-metric').filter({hasText:'Диф. зачёты'}).locator('strong').innerText(),'2');
   assert.equal(await summary.locator('.grade-status-line.done-result strong').innerText(),'2');
   const fromSchedule=page.locator('.grade-analysis-card').filter({hasText:'Тестовая аттестация (тест)'});
   await fromSchedule.getByText('Порог зачёта достигнут',{exact:true}).waitFor();
@@ -209,13 +212,24 @@ async function gradeInteractions(page) {
   await page.waitForFunction(()=>Object.values(window.__writes.at(-1)?.gradeAnalytics||{}).some(x=>x.oct?.repository==='uploaded'));
   const automated=page.locator('.grade-analysis-card').filter({hasText:'ОЦТ Авто (тест)'});
   await automated.getByText('77/100',{exact:false}).waitFor();
+  const graphics=page.locator('.grade-analysis-card').filter({hasText:'Инженерная графика (тест)'});
+  const graphicsForm=graphics.locator('form[data-grade-graphics]');
+  await graphicsForm.locator('input[name="practice1"]').waitFor();
+  assert.equal(await graphicsForm.locator('input[name="practice1"]').inputValue(),'90');
+  await graphicsForm.locator('input[name="practice1"]').fill('100');
+  await graphicsForm.locator('button[type="submit"]').click();
+  await page.waitForFunction(()=>Object.values(window.__writes.at(-1)?.gradeAnalytics||{}).some(x=>x.graphics?.overrides?.practice1===100));
+  await graphicsForm.getByRole('button',{name:'Вернуть оценки СДО'}).click();
+  assert.equal(await graphicsForm.locator('input[name="practice1"]').inputValue(),'90');
+  assert.equal(await page.getByText('Исходные оценки СДО',{exact:true}).count(),0);
   const legacy=page.locator('.grade-analysis-card').filter({hasText:'Тестовый предмет'});
   assert.equal(await legacy.getByText('Данные СДО',{exact:true}).count(),0);
   assert.equal(await page.locator('.grade-summary a, .grade-analysis-list a').count(),0);
   await legacy.getByText('Расчёт и корректировка итоговой оценки',{exact:true}).click();
   await legacy.getByText('СДО передал значение без шкалы.',{exact:false}).waitFor();
   const journal=page.locator('.grade-analysis-card').filter({hasText:'Тестовый журнал'});
-  await journal.getByText('Журнал: 14/20',{exact:true}).waitFor();
+  await journal.locator('.grade-analysis-value').getByText('14/20',{exact:true}).waitFor();
+  assert.ok(await journal.locator('.grade-analysis-value').evaluate(el=>parseFloat(getComputedStyle(el).fontSize)<=23));
   await journal.getByText('Баллы журнала',{exact:true}).waitFor();
   await journal.getByText('Расчёт и корректировка итоговой оценки',{exact:true}).click();
   await journal.getByText('Шкала журнала: 0–20.',{exact:false}).waitFor();
@@ -223,9 +237,11 @@ async function gradeInteractions(page) {
   await journal.getByText('Оценки за работы · 2',{exact:true}).click();
   await journal.locator('.grade-item-list').getByText('Проверочная 1',{exact:true}).waitFor();
   await journal.locator('.grade-item-list').getByText('-/10',{exact:true}).waitFor();
-  const score=journal.getByText('14/20',{exact:true});
+  const score=journal.locator('.grade-item-score').getByText('14/20',{exact:true});
   await score.waitFor();
-  assert.ok(await score.evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>=17));
+  assert.ok(await score.evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>=15));
+  const scoreStyle=await score.evaluate(el=>{const c=getComputedStyle(el);return [c.fontSize,c.color,c.fontWeight,c.fontFamily]});
+  assert.deepEqual(scoreStyle,await journal.locator('.grade-item-score.empty-score').first().evaluate(el=>{const c=getComputedStyle(el);return [c.fontSize,c.color,c.fontWeight,c.fontFamily]}));
   assert.equal(await score.evaluate(el=>getComputedStyle(el).textAlign),'right');
   const noGrade=page.locator('.grade-analysis-card').filter({hasText:'Тестовый курс без баллов'});
   await noGrade.waitFor();
@@ -240,6 +256,7 @@ async function gradeInteractions(page) {
   await autoForecast.locator('input[name="manualPoints"]').fill('93');
   await autoForecast.locator('form[data-grade-config] button[type="submit"]').click();
   await autoForecast.getByText('Расчёт по баллам: Зачёт',{exact:true}).waitFor();
+  assert.ok(!(await autoForecast.locator('.grade-course-meta').innerText()).includes('(вручную)'));
   await autoForecast.locator('select[name="finalResult"]').selectOption('pass');
   await autoForecast.locator('form[data-grade-config] button[type="submit"]').click();
   await autoForecast.getByText('Итог: Зачёт',{exact:true}).waitFor();
@@ -285,9 +302,17 @@ async function gradeInteractions(page) {
   await noGrade.waitFor();
   await page.waitForFunction(()=>window.__writes.at(-1)?.gradeLayout?.hidden?.length===0);
   await go(page,'schedule','Календарь');
+  assert.ok(await page.locator('#content .entry-head .eyebrow').first().evaluate(el=>getComputedStyle(el).fontFamily.includes('Golos Text Variable')));
+  assert.ok(await page.locator('#content h1').evaluate(el=>getComputedStyle(el).fontFamily.includes('Manrope Variable')));
   const meta=page.locator('[data-ruz-details] .item-meta').first();
   await meta.waitFor();
   assert.ok(await meta.evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>=13));
+  await go(page,'account','Личный аккаунт');
+  const accountCards=page.locator('.account-stack > .card');
+  await page.locator('.account-stack .notification-settings').waitFor();
+  const widths=await accountCards.evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().width));
+  assert.ok(widths.length>=3&&widths.every(width=>Math.abs(width-widths[0])<1));
+  assert.ok(await page.locator('.account-stack .notification-settings').evaluate(el=>el.getBoundingClientRect().top-el.previousElementSibling.getBoundingClientRect().bottom>=10));
 
 }
 async function offline(browser,origin) {
@@ -329,7 +354,7 @@ async function offline(browser,origin) {
       const paths=await page.evaluate(async key=>{
         const cache=await caches.open(key);return (await cache.keys()).map(req=>req.url);
       },'absurd-shell:'+scope+':v'+version);
-      for(const asset of ['', 'app.css?v='+version, 'app.js?v='+version, 'auth-client.js?v=session-restore-2','fonts/golos-text-cyrillic-wght-normal.woff2','fonts/golos-text-latin-wght-normal.woff2'])
+      for(const asset of ['', 'app.css?v='+version, 'app.js?v='+version, 'auth-client.js?v=session-restore-2','fonts/golos-text-cyrillic-wght-normal.woff2','fonts/golos-text-latin-wght-normal.woff2','fonts/manrope-cyrillic-wght-normal.woff2','fonts/manrope-latin-wght-normal.woff2'])
         assert.ok(paths.includes(scope+asset),scope+asset);
     }
     // Keep the two installed scopes open, then disconnect the origin itself.
@@ -343,6 +368,7 @@ async function offline(browser,origin) {
       assert.equal(await page.evaluate(()=>getComputedStyle(document.body).backgroundColor),'rgb(245, 245, 242)');
       await expectText(page,'Тестовый доход');
       assert.ok(await page.evaluate(async()=>{const fonts=await document.fonts.load('600 16px "Golos Text Variable"','Баллы 3/3');return fonts.length>0&&fonts.every(f=>f.status==='loaded')}));
+  assert.ok(await page.evaluate(async()=>{const fonts=await document.fonts.load('700 18px "Manrope Variable"','Баллы 3/3');return fonts.length>0&&fonts.every(f=>f.status==='loaded')}));
       await go(page,'grades','Мои оценки');
       await expectText(page,'Тестовый предмет');
       await go(page,'schedule','Календарь');
