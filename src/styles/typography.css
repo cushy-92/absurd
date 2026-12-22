@@ -34,3 +34,24 @@ h1,h2,h3,h4,.brandname,.auth-brand,.stat-value,.mini-stat .v,.money-amount,
 .account-stack .notification-settings>div{flex:1;min-width:160px}
 .account-stack .notification-settings .button{flex:none}
 @media(max-width:500px){.account-stack .notification-settings>.button{width:100%}}
+
+/* One clean, flat agenda for university events, personal events and deadlines. */
+.list .list-item.agenda-row{display:grid;grid-template-columns:74px minmax(0,1fr) auto;gap:14px;align-items:center;padding:13px 0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;min-width:0}
+.list .list-item.agenda-row:last-child{border-bottom:0}
+.agenda-clock{display:grid;gap:3px;align-content:center;min-width:0;padding:2px 9px 2px 0;border-right:1px solid var(--line);line-height:1.2;font-variant-numeric:tabular-nums}
+.agenda-time-start{font-family:var(--font);font-size:15px;font-weight:700;overflow-wrap:anywhere}
+.agenda-time-end,.agenda-time-note{font-family:var(--small-font);font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.agenda-row .agenda-content{min-width:0;padding:2px 0}
+.agenda-row .agenda-content .item-title{display:block;font-family:var(--font);font-size:16px;font-weight:650;line-height:1.35;white-space:normal;overflow-wrap:anywhere}
+.agenda-row .agenda-content .item-meta{display:block;font-family:var(--small-font);font-size:13px;line-height:1.45;color:#656861;margin:4px 0 0;white-space:normal;overflow-wrap:anywhere}
+.agenda-actions{display:flex;align-items:center;justify-content:flex-end;gap:7px;min-width:0}
+.agenda-actions .check{width:20px;height:20px;flex-shrink:0;margin:0}
+.agenda-actions .icon-button{width:28px;height:28px;flex-shrink:0}
+.agenda-actions .tag{font-size:11px;white-space:normal;text-align:center;max-width:92px;overflow-wrap:anywhere}
+.agenda-row.done .agenda-content .item-title{text-decoration:line-through;color:var(--muted)}
+.agenda-row.done .agenda-clock{color:var(--muted)}
+@media(max-width:650px){.list .list-item.agenda-row{grid-template-columns:59px minmax(0,1fr) auto;gap:10px;padding:12px 0}.agenda-clock{padding-right:7px}.agenda-time-start{font-size:13px}.agenda-time-end,.agenda-time-note{font-size:11px}.agenda-row .agenda-content .item-title{font-size:15px}.agenda-row .agenda-content .item-meta{font-size:12px}.agenda-actions{gap:5px}}
+@media(max-width:430px){.agenda-actions{flex-wrap:wrap;justify-content:flex-end;max-width:66px}.agenda-actions .tag{max-width:65px;font-size:10px}}
+/* Keep the original display face on the home greeting and comfortable spacing for disconnect controls. */
+.home-head h1{font-family:var(--small-font)}
+.account-stack p:has(+ [data-polytech-central-unlink]),.account-stack p:has(+ [data-polytech-unlink]){margin-bottom:12px!important}

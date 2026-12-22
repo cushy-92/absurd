@@ -12,10 +12,8 @@
         .sort((a,b)=>a.date.localeCompare(b.date)||(a.time||'23:59').localeCompare(b.time||'23:59'))
         .slice(0,2);
       const rows=upcoming.map(deadline=>{
-        const due=deadline.date===todayISO()?'Сегодня':formatDate(deadline.date);
-        const details=[deadline.subject,due,deadline.time&&'до '+deadline.time].filter(Boolean).join(' · ');
-        return `<div class="list-item"><span class="tiny-icon orange" aria-hidden="true">${icons.deadlines}</span>
-          <div class="item-copy"><div class="item-title">${safe(deadline.title)}</div><div class="item-meta">${safe(details)}</div></div></div>`;
+        const due=deadline.date===todayISO()?'Сегодня':new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short'}).format(new Date(deadline.date+'T12:00:00'));
+        return `<div class="list-item agenda-row agenda-deadline">${agendaClock(due,deadline.time?'до '+deadline.time:'')}<div class="item-copy agenda-content"><div class="item-title">${safe(deadline.title)}</div>${agendaMeta([deadline.subject|| (deadline.fromBot?'СПбПУ':'Личный дедлайн')])}</div></div>`;
       }).join('');
       return `<section class="card compact-card"><div class="card-head"><span class="card-title">Ближайшие дедлайны</span><button class="text-link" data-go="deadlines">ВСЕ ДЕДЛАЙНЫ</button></div>
         ${rows?`<div class="list">${rows}</div>`:polytechBotUid&&polytechLoading?'<p class="item-meta" role="status">Загружаем дедлайны…</p>':empty('Нет ближайших дедлайнов','')}</section>`;
