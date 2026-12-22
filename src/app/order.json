@@ -15,6 +15,8 @@
   "polytech/lifecycle",
   "deadlines/import",
   "deadlines/metadata",
+  "grades/model",
+  "grades/analytics",
   "grades/view",
   "deadlines/view",
   "finance/view",
