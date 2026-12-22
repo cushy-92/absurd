@@ -9,7 +9,7 @@
       if(!polytechGrades||typeof polytechGrades!=='object'||Array.isArray(polytechGrades))return [];
       return Object.entries(polytechGrades).flatMap(([portal,rows])=>Array.isArray(rows)?rows
         .filter(row=>typeof row?.subject==='string'&&typeof row.grade==='string')
-        .map(row=>{const code=portal.toUpperCase();return {...row,portal:code,key:JSON.stringify([code,Number.isSafeInteger(row.courseId)&&row.courseId>0?row.courseId:row.subject])}}):[])
+        .map(row=>{const code=portal.toUpperCase(),fromSdo=['pass','graded'].includes(row.assessment),fromSchedule=(!fromSdo&&!row.assessmentConflict)?gradeAssessmentFromSchedule(row.subject,ruzLessons):null;return {...row,assessment:fromSdo?row.assessment:fromSchedule,assessmentSource:fromSdo?'sdo':fromSchedule?'schedule':null,portal:code,key:JSON.stringify([code,Number.isSafeInteger(row.courseId)&&row.courseId>0?row.courseId:row.subject])}}):[])
         .sort((a,b)=>a.subject.localeCompare(b.subject,'ru'));
     }
     function gradeConfig(key){
@@ -68,8 +68,8 @@
       const entries=rows.map(row=>({row,rules:gradeConfig(row.key),projection:gradeProjection(row,gradeConfig(row.key))}));
       const graded=entries.filter(item=>item.projection.assessment==='graded'&&item.projection.points!==null);
       const excellent=graded.filter(item=>item.projection.points>=90).length;
-      const passCount=entries.filter(item=>item.projection.assessment==='pass'&&item.projection.points!==null).length;
-      const unknown=entries.filter(item=>item.projection.points===null||item.projection.assessment==='unknown').length;
+      const journalCount=entries.filter(item=>item.projection.journal!==null||item.projection.points!==null).length;
+      const formCount=entries.filter(item=>item.projection.assessment!=='unknown').length;
       const cards=entries.map(({row,rules,projection:p})=>{
         const src={psro:'ПСРО из СДО',manual:'Введено вручную','confirmed-total':'Подтверждён тобой как итог / ПСРО'};
         const report=gradeReportLink(row);
@@ -99,7 +99,7 @@
           ${report||rulesLinks?`<div class="grade-source">${report?`<a href="${safe(report)}" target="_blank" rel="noopener noreferrer">Журнал СДО ↗</a>`:''}${rulesLinks?`<ul>${rulesLinks}</ul>`:''}</div>`:''}
           <details class="grade-settings"><summary>Уточнить правила и смоделировать результат</summary>
             <form data-grade-config="${safe(row.key)}" class="grade-rule-fields">
-              ${['pass','graded'].includes(row.assessment)?`<p class="item-meta">Форма аттестации прочитана из СДО: ${row.assessment==='pass'?'зачёт':'экзамен / диф. зачёт'}.</p>`:`<label class="field">Форма аттестации<select name="assessment">${gradeOption('unknown',chosenAssessment,'Не подтверждена')}${gradeOption('graded',chosenAssessment,'Экзамен / дифференцированный зачёт')}${gradeOption('pass',chosenAssessment,'Обычный зачёт')}</select></label>`}
+              ${['pass','graded'].includes(row.assessment)?`<p class="item-meta">Форма аттестации ${row.assessmentSource==='schedule'?'по расписанию Политеха':'из СДО'}: ${row.assessment==='pass'?'зачёт':'экзамен / диф. зачёт'}.</p>`:`<label class="field">Форма аттестации<select name="assessment">${gradeOption('unknown',chosenAssessment,'Не подтверждена')}${gradeOption('graded',chosenAssessment,'Экзамен / дифференцированный зачёт')}${gradeOption('pass',chosenAssessment,'Обычный зачёт')}</select></label>`}
               <label class="field">Какие баллы считать?<select name="basis">${gradeOption('auto',selectedBasis,'Только явный ПСРО из СДО')}${gradeOption('confirmed-total',selectedBasis,'Я подтвердил, что итог СДО — ПСРО / 100')}${gradeOption('manual',selectedBasis,'Ввести подтверждённый итог вручную')}</select></label>
               <div class="grade-field-grid">${gradeScoreField('manualPoints','Подтверждённые баллы',rules.manualPoints)}${gradeScoreField('extra','План дополнительных баллов',rules.extra)}</div>
               <p class="item-meta">90 — ориентир для пятёрки, 61 — для зачёта. Минимум на экзамене и обязательные работы могут изменить итог. Прогноз является сценарным расчётом, а не гарантией.</p>
@@ -107,7 +107,8 @@
             </form></details>
           ${digitalCourseCalculator(row,rules)}</article>`;
       }).join('');
-      return `<section class="card grade-summary"><div class="eyebrow">учебная аналитика</div><h2>Ориентир до пятёрок и зачётов</h2><div class="grade-summary-grid"><div><strong>${excellent}/${graded.length}</strong><span>90+ по оценочным дисциплинам</span></div><div><strong>${graded.length-excellent}</strong><span>ниже 90 по подтверждённым</span></div><div><strong>${unknown}</strong><span>правила / баллы не подтверждены</span></div></div><p class="page-sub">Обычные зачёты не входят в расчёт «до 5» (${passCount} подтверждённых). Для гранта проверяй итоговую ведомость: если нужны все отличные оценки, это только ориентир, не решение о гранте.</p><div class="grade-source">${gradeRuleSources.map(([title,url])=>`<a href="${url}" target="_blank" rel="noopener noreferrer">${title} ↗</a>`).join('')}</div></section><div class="grade-analysis-list">${cards}</div>`;
+      return `<section class="card grade-summary"><div class="eyebrow">учебная аналитика</div><h2>Успеваемость</h2><div class="grade-summary-grid"><div><strong>${entries.length}</strong><span>предметов в СДО</span></div><div><strong>${journalCount}</strong><span>баллы по 100-балльной шкале</span></div><div><strong>${formCount}</strong><span>форма аттестации определена</span></div></div><p class="page-sub">По каждому предмету показываем исходные данные, форму аттестации и сколько баллов нужно до соответствующего порога. Итоговая ведомость важнее расчёта.</p>${graded.length?`<details class="grade-settings"><summary>Ориентир для гранта</summary><p class="page-sub">${excellent} из ${graded.length} оценочных дисциплин с подтверждёнными баллами достигли 90. Обычные зачёты не считаются пятёрками; право на грант определяется итоговой ведомостью и условиями программы.</p></details>`:''}<div class="grade-source">${gradeRuleSources.map(([title,url])=>`<a href="${url}" target="_blank" rel="noopener noreferrer">${title} ↗</a>`).join('')}</div></section><div class="grade-analysis-list">${cards}</div>`;
+
     }
     document.addEventListener('submit',event=>{
       const form=event.target;

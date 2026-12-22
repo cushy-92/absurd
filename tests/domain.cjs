@@ -69,6 +69,15 @@ test('weighted credit ambiguity near threshold',[common+'grades/model.js'],'',
 test('weighted credit does not fill missing components',[common+'grades/model.js'],'',
 'weightedCreditProjection({test1:80,other:50,repository:"uploaded"})',null);
 
+test('assessment inferred from explicitly named RUZ exam',[common+'grades/model.js'],'',
+'gradeAssessmentFromSchedule("Биологические системы Зернов Никита (1 курс)",[{title:"Биологические системы",type:"Экзамен"},{title:"Биологические системы",type:"Консультация"}])','graded');
+test('ordinary credit and conflicting timetable form',[common+'grades/model.js'],'',
+'[gradeAssessmentFromSchedule("История",[{title:"История",type:"Зачёт"}]),gradeAssessmentFromSchedule("История",[{title:"История",type:"Зачёт"},{title:"История",type:"Экзамен"}])]', ['pass',null]);
+test('regular lesson and different subject cannot determine attendance form',[common+'grades/model.js'],'',
+'gradeAssessmentFromSchedule("Биология",[{title:"Биология",type:"Практика"},{title:"Химия",type:"Экзамен"}])',null);
+test('different discipline suffix not confused with assessment',[common+'grades/model.js'],'',
+'gradeAssessmentFromSchedule("История медицины",[{title:"История",type:"Экзамен"}])',null);
+
 for (const edition of ['', 'personal/']) {
   const html=read(edition+'index.html');
   const version=html.match(/name="absurd-shell-version" content="(\d+)"/)[1];
