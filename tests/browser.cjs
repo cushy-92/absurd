@@ -56,8 +56,9 @@ const grades = {LMS:[
   {subject:'Тестовый курс без баллов',grade:'Нет итогового балла',courseId:128,enrollmentOnly:true},
   {subject:'Тестовый авто прогноз',grade:'82',courseId:129,assessment:'graded',total:{score:82,min:0,max:100},items:[{title:'Другая работа',grade:'82',score:82,min:0,max:100}]},
   {subject:'Тестовый журнал',grade:'14',courseId:127,total:{score:14,min:0,max:20},items:[{title:'Проверочная 1',grade:'14',score:14,min:0,max:20},{title:'Проверочная 2',grade:'Нет оценки',min:0,max:10}],itemsCount:2},
-  {subject:'Тестовая аттестация (тест)',grade:'65',courseId:126,psro:65},
-  {subject:'Тестовый экзамен',grade:'87,50',courseId:123,psro:87.5,assessment:'graded',
+  {subject:'Тестовая аттестация (тест)',grade:'65',courseId:126,psro:65,finalResult:'pass'},
+  {subject:'Тестовый диф зачёт',grade:'82',courseId:130,assessment:'graded',assessmentKind:'diff',finalResult:'4'},
+  {subject:'Тестовый экзамен',grade:'87,50',courseId:123,psro:87.5,assessment:'graded',assessmentKind:'exam',
     total:{score:87.5,min:0,max:100},ruleLinks:[{label:'Правила СДО',url:'https://lms.spbstu.ru/mod/page/view.php?id=17'}]},
   {subject:'Основы цифровых технологий (тест)',grade:'5',courseId:124,assessment:'pass',components:{test1:80,test2:70,other:50}},
   {subject:'ОЦТ Авто (тест)',grade:'70',courseId:125,assessment:'pass',octFormula:true,repository:'uploaded',mandatory:true,components:{test1:80,test2:70,other:50}},
@@ -184,6 +185,10 @@ async function interactions(page, edition) {
 async function gradeInteractions(page) {
   await go(page,'grades','Мои оценки');
   await page.locator('.grade-summary h2').filter({hasText:'Успеваемость'}).waitFor();
+  const summary=page.locator('.grade-summary');
+  assert.equal(await summary.locator('.grade-overview-metric').filter({hasText:'Экзамены'}).locator('strong').innerText(),'1');
+  assert.equal(await summary.locator('.grade-overview-metric').filter({hasText:'Диф. зачёты'}).locator('strong').innerText(),'1');
+  assert.equal(await summary.locator('.grade-status-line.done-result strong').innerText(),'2');
   const fromSchedule=page.locator('.grade-analysis-card').filter({hasText:'Тестовая аттестация (тест)'});
   await fromSchedule.getByText('Порог зачёта достигнут',{exact:true}).waitFor();
   const exam=page.locator('.grade-analysis-card').filter({hasText:'Тестовый экзамен'});
@@ -235,6 +240,10 @@ async function gradeInteractions(page) {
   await autoForecast.locator('input[name="manualPoints"]').fill('93');
   await autoForecast.locator('form[data-grade-config] button[type="submit"]').click();
   await autoForecast.getByText('Расчёт по баллам: Зачёт',{exact:true}).waitFor();
+  await autoForecast.locator('select[name="finalResult"]').selectOption('pass');
+  await autoForecast.locator('form[data-grade-config] button[type="submit"]').click();
+  await autoForecast.getByText('Итог: Зачёт',{exact:true}).waitFor();
+  assert.equal(await summary.locator('.grade-status-line.done-result strong').innerText(),'3');
   await autoForecast.getByRole('button',{name:'Вернуть автоматический'}).click();
   await autoForecast.getByText('Предварительный прогноз: Оценка 4',{exact:true}).waitFor();
   assert.equal(await autoForecast.getByText('Если баллы журнала совпадают с итоговой шкалой ПСРО.',{exact:true}).count(),0);

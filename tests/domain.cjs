@@ -91,6 +91,10 @@ test('manual correction overrides detected assessment and source',[common+'grade
 'gradeProjection({assessment:"pass",psro:78},{basis:"manual",manualPoints:91,assessment:"graded"}).current',5);
 test('drag arbitrary work and subject positions preserves hidden entries',[common+'grades/model.js'],'const rows=[{key:"a"},{key:"b"},{key:"c"},{key:"d"}];',
 'gradeLayoutMove(rows,{hidden:["b"]},"a","d",true)',{order:["b","c","d","a"],hidden:["b"]});
+test('exact exam and differential credit types from schedule',[common+'grades/model.js'],'',
+'[gradeAssessmentKindFromSchedule("Химия",[{title:"Химия",type:"Экзамен"}]),gradeAssessmentKindFromSchedule("История",[{title:"История",type:"Дифференцированный зачёт"}])]', ['exam','diff']);
+test('summary counts actual final marks separately from tentative projections',[common+'grades/model.js'],'const entries=[{row:{assessment:"pass",finalResult:"pass"},rules:{}},{row:{assessment:"graded",assessmentKind:"exam",total:{score:91,min:0,max:100}},rules:{}},{row:{assessment:"graded",assessmentKind:"diff",finalResult:"4"},rules:{}},{row:{grade:"5"},rules:{}}];',
+'gradeSummaryStats(entries)',{total:4,pass:1,exam:1,diff:1,unknown:1,done:2,failed:0,pending:2,marks:{'5':0,'4':1,'3':0,'2':0,pass:1,fail:0},forecast:{'5':1,'4':0,'3':0,'2':0,pass:0,fail:0},forecastCount:1});
 for (const edition of ['', 'personal/']) {
   const html=read(edition+'index.html');
   const version=html.match(/name="absurd-shell-version" content="(\d+)"/)[1];

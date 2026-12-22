@@ -330,6 +330,23 @@
 .grade-title .eyebrow{text-transform:none;font-size:12px;letter-spacing:.04em}
 
 .button.entry-add{display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;font-size:26px;font-weight:600;line-height:1}
+
+.grade-overview-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0 0}
+.grade-overview-metric{min-width:0;background:#f4f4f0;border:1px solid var(--line);border-radius:14px;padding:13px 15px;display:grid;gap:4px}
+.grade-overview-metric>span{font-size:13px;color:#686b63;overflow-wrap:anywhere}
+.grade-overview-metric>strong{font-size:29px;font-weight:750;line-height:1.15;letter-spacing:-.03em}
+.grade-overview-metric>small,.grade-overview-note{color:var(--muted);font-size:12px;margin:3px 0 0}
+.grade-overview-note{margin-top:9px}
+.grade-overview-results{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:12px;margin-top:12px}
+.grade-result-status,.grade-result-marks{border:1px solid var(--line);border-radius:14px;padding:13px 15px;min-width:0}
+.grade-overview-results h3{margin:0 0 12px;font-size:15px}
+.grade-result-bar{display:flex;height:9px;border-radius:20px;overflow:hidden;background:#eceee9;margin-bottom:12px}
+.grade-result-bar i{display:block;height:100%}.grade-result-bar .done-result,.done-result .grade-status-dot{background:#a6c76b}.grade-result-bar .fail-result,.fail-result .grade-status-dot{background:#dca295}.grade-result-bar .pending-result,.pending-result .grade-status-dot{background:#d9dcd3}
+.grade-status-line{display:grid;grid-template-columns:9px 1fr auto;align-items:center;gap:7px;margin:6px 0;font-size:14px}.grade-status-dot{width:8px;height:8px;border-radius:50%}.grade-status-line strong{font-variant-numeric:tabular-nums}
+.grade-marks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.grade-mark-tile{min-width:0;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:10px;background:#f4f4f0;border-radius:9px;font-size:13px}.grade-mark-tile strong{font-size:17px;font-variant-numeric:tabular-nums}
+.grade-mark-tile.excellent{background:#e5efce}.grade-mark-tile.good{background:#edf1df}.grade-mark-tile.fair{background:#fff0d9}.grade-mark-tile.bad{background:#f8e6e2}
+.grade-overview-prediction .grade-marks{margin-top:10px}
+@media(max-width:650px){.grade-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.grade-overview-metric{padding:10px 12px}.grade-overview-metric>strong{font-size:25px}.grade-overview-results{grid-template-columns:1fr;gap:8px}.grade-result-status,.grade-result-marks{padding:12px}.grade-mark-tile{padding:8px;font-size:12px}}
   
     .entry-head.schedule-heading{display:block}.schedule-title-row{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:6px}.schedule-title-row h1{margin:0;min-width:0}.schedule-tools{display:flex;align-items:center;gap:6px;flex:none}.calendar-tool{display:grid;place-items:center;width:38px;height:38px;padding:0;border:1px solid var(--line);border-radius:12px;background:transparent;color:var(--ink);flex:none}.calendar-tool svg{width:20px;height:20px;pointer-events:none}.calendar-tool-add{background:var(--ink);color:white;border-color:var(--ink)}.calendar-tool:hover{opacity:.75}.calendar-tool:focus-visible{outline:2px solid var(--ink);outline-offset:2px}.schedule-heading .page-sub{max-width:none}@media(max-width:380px){.schedule-title-row h1{font-size:clamp(21px,7vw,27px)}.schedule-tools{gap:4px}.calendar-tool{width:34px;height:36px}} 
 .grades-tool{background:#eee7f9;color:#503778;border-color:#e0d5ef}.grades-title{display:flex;align-items:center;gap:10px;min-width:0}.grades-title-row{justify-content:flex-start}.grades-title .calendar-tool{flex:none}
