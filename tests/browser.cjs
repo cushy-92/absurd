@@ -54,6 +54,7 @@ const lessons = [{title:'Тестовая пара Политеха', date:today
 const grades = {LMS:[
   {subject:'Тестовый предмет', grade:'5'},
   {subject:'Тестовый курс без баллов',grade:'Нет итогового балла',courseId:128,enrollmentOnly:true},
+  {subject:'Тестовый авто прогноз',grade:'82',courseId:129,assessment:'graded',total:{score:82,min:0,max:100}},
   {subject:'Тестовый журнал',grade:'14',courseId:127,total:{score:14,min:0,max:20},items:[{title:'Проверочная 1',grade:'14',score:14,min:0,max:20},{title:'Проверочная 2',grade:'Нет оценки',min:0,max:10}],itemsCount:2},
   {subject:'Тестовая аттестация (тест)',grade:'65',courseId:126,psro:65},
   {subject:'Тестовый экзамен',grade:'87,50',courseId:123,psro:87.5,assessment:'graded',
@@ -201,12 +202,12 @@ async function gradeInteractions(page) {
   const legacy=page.locator('.grade-analysis-card').filter({hasText:'Тестовый предмет'});
   await legacy.getByText('Данные СДО',{exact:true}).waitFor();
   assert.equal(await page.locator('.grade-summary a, .grade-analysis-list a').count(),0);
-  await legacy.getByText('Расчёт итоговой оценки',{exact:true}).click();
+  await legacy.getByText('Расчёт и корректировка итоговой оценки',{exact:true}).click();
   await legacy.getByText('СДО передал значение без шкалы.',{exact:false}).waitFor();
   const journal=page.locator('.grade-analysis-card').filter({hasText:'Тестовый журнал'});
   await journal.getByText('Журнал: 14/20',{exact:true}).waitFor();
   await journal.getByText('Баллы журнала',{exact:true}).waitFor();
-  await journal.getByText('Расчёт итоговой оценки',{exact:true}).click();
+  await journal.getByText('Расчёт и корректировка итоговой оценки',{exact:true}).click();
   await journal.getByText('Шкала журнала: 0–20.',{exact:false}).waitFor();
   assert.equal(await journal.getByRole('progressbar').getAttribute('aria-valuemax'),'20');
   await journal.getByText('Оценки за работы · 2',{exact:true}).click();
@@ -217,6 +218,17 @@ async function gradeInteractions(page) {
   assert.equal(await score.evaluate(el=>getComputedStyle(el).textAlign),'right');
   const noGrade=page.locator('.grade-analysis-card').filter({hasText:'Тестовый курс без баллов'});
   await noGrade.getByText('Нет итогового балла',{exact:true}).waitFor();
+
+  const autoForecast=page.locator('.grade-analysis-card').filter({hasText:'Тестовый авто прогноз'});
+  await autoForecast.getByText('Предварительный прогноз: Оценка 4',{exact:true}).waitFor();
+  await autoForecast.getByText('Расчёт и корректировка итоговой оценки',{exact:true}).click();
+  await autoForecast.locator('select[name="basis"]').selectOption('manual');
+  await autoForecast.locator('select[name="assessment"]').selectOption('pass');
+  await autoForecast.locator('input[name="manualPoints"]').fill('93');
+  await autoForecast.locator('form[data-grade-config] button[type="submit"]').click();
+  await autoForecast.getByText('Расчёт по баллам: Зачёт',{exact:true}).waitFor();
+  await autoForecast.getByRole('button',{name:'Вернуть автоматический'}).click();
+  await autoForecast.getByText('Предварительный прогноз: Оценка 4',{exact:true}).waitFor();
   await page.locator('.grade-management summary').click();
   const management=page.locator('.grade-management');
   const first=management.locator('.grade-management-row').first();
