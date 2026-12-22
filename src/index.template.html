@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#f5f5f2" />
+  <meta name="description" content="absurd — личное пространство для финансов, расписания, мечт и целей." />
+  <link rel="icon" type="image/svg+xml" href="./absurd-mark.svg" />
+  <link rel="apple-touch-icon" href="./absurd-app-180.png" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>absurd — пространство твоего ритма</title>
+  <meta name="absurd-shell-version" content="@VERSION@" />
+  <link rel="stylesheet" href="./app.css?v=@VERSION@" />
+</head>
+<body>
+  <section id="authScreen" aria-label="Absurd" hidden>
+    <div class="auth-landing" id="authLanding">
+      <header class="auth-brand landing-brand"><img src="./absurd-mark.svg" width="38" height="38" alt=""><span>absurd</span></header>
+      <div class="landing-hero">
+        <h1>Немного порядка.<br>Больше воздуха.</h1>
+        <p>Дела, дедлайны, деньги и цели в одном личном пространстве.</p>
+        <div class="landing-actions">
+          <button type="button" class="button" data-open-auth="signup">Зарегистрироваться</button>
+          <button type="button" class="button ghost" data-open-auth="login">Войти</button>
+        </div>
+      </div>
+      <div class="landing-features">
+        <article class="card landing-feature"><h2>Деньги</h2><p>Планируй доходы, расходы и накопления.</p></article>
+        <article class="card landing-feature"><h2>Календарь и дедлайны</h2><p>Собери дела и сроки, чтобы видеть, что впереди.</p></article>
+        <article class="card landing-feature"><h2>Мечты и цели</h2><p>Записывай идеи и разбивай цели на шаги.</p></article>
+      </div>
+    </div>
+    <div class="auth-card" id="authPanel" hidden>
+      <button type="button" class="auth-brand" id="authBack" aria-label="absurd — на главную"><img src="./absurd-mark.svg" width="31" height="31" alt=""><span>absurd</span></button>
+      <h1 id="authTitle">Вход</h1>
+      <button type="button" class="button google-auth" data-google-signin>Продолжить через Google</button>
+      <div class="auth-tabs" id="authTabs"><button type="button" data-auth-mode="login" class="active">Войти</button><button type="button" data-auth-mode="signup">Регистрация</button></div>
+      <form id="authForm">
+        <div class="auth-fields"><input id="authEmail" type="email" autocomplete="email" aria-label="Email" placeholder="Email" required><input id="authPassword" type="password" autocomplete="current-password" aria-label="Пароль" placeholder="Пароль (не менее 6 символов)" minlength="6" required></div>
+        <button id="authSubmit" class="button auth-submit" type="submit" disabled>Войти</button>
+        <div class="auth-actions"><button id="authReset" class="auth-link" type="button">Забыли пароль?</button><span><button id="authResend" class="auth-link" type="button" hidden>Отправить письмо повторно</button><button id="authCheck" class="auth-link" type="button" hidden>Я подтвердил email</button></span></div>
+      </form>
+      <p id="authMessage" class="auth-message" aria-live="polite"></p>
+    </div>
+  </section>
+  <div id="cloudLoading">Загружаю данные аккаунта…</div>
+  <div class="app" inert>
+    <aside class="side">
+      <a class="brand" href="#home" aria-label="absurd — на главную">
+        <img class="brandmark" src="./absurd-mark.svg" width="35" height="35" alt="">
+        <div><div class="brandname">absurd</div><div class="brandtag">YOUR LIFE, IN MOTION</div></div>
+      </a>
+      <div>
+        <div class="nav-label">пространство</div>
+        <nav class="nav" id="sideNav" aria-label="Основная навигация">
+          <button class="active" data-page="home"><span class="nav-icon"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="5" rx="2"/><rect x="13" y="10" width="8" height="11" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/></svg></span>Обзор</button>
+          <button data-page="finance"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H20v14H5.5A2.5 2.5 0 0 1 3 16.5z"/><path d="M3 8h17M15 12h2M7 5V3h11"/></svg></span>Финансы</button>
+          <button data-page="schedule"><span class="nav-icon"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M16 3v4M8 3v4M3 10h18M8 14h3M8 17h7"/></svg></span>Календарь</button>
+          <button data-page="dreams"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.64 5.64l1.42 1.42m9.88 9.88 1.42 1.42m0-12.72-1.42 1.42m-9.88 9.88-1.42 1.42"/><circle cx="12" cy="12" r="4"/><path d="M10.8 12.1 12 9l1.2 3.1L16 13l-2.8.9L12 17l-1.2-3.1L8 13z"/></svg></span>Мечты</button>
+          <button data-page="goals"><span class="nav-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/><path d="m13 11 6-6"/></svg></span>Цели</button>
+          <button data-page="deadlines"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M5 21V4m0 1h14l-3 4 3 4H5"/></svg></span>Дедлайны</button>
+        </nav>
+      </div>
+      <div class="side-bottom"><button class="profile" type="button" data-go="account" aria-label="Открыть личный аккаунт"><span class="avatar" id="sidebarAvatar" aria-hidden="true">A</span><span class="profile-copy"><span class="profile-name" id="accountLabel">Мой аккаунт</span><span class="profile-note">Личный аккаунт</span></span></button></div>
+    </aside>
+    <main class="main">
+      <header class="topbar"><div class="top-context"><div class="crumb"><a class="crumb-home" href="#home" data-go="home" aria-label="На главную страницу">absurd</a> <span style="color:#b5b7af">/</span> <span id="crumb">обзор</span></div></div><div class="top-right"><span class="account-email" id="accountEmail" hidden></span><button class="button ghost small account-trigger" type="button" data-page="notifications" aria-label="Уведомления" title="Уведомления"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0"/></svg></span></button><button class="button ghost small account-trigger" type="button" data-page="account" aria-label="Личный аккаунт" title="Личный аккаунт"><span class="nav-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c.6-4.2 3.3-6.5 8-6.5s7.4 2.3 8 6.5"/></svg></span></button><span class="date-pill" id="today"></span></div></header>
+      <p id="offlineNotice" class="card page-sub" role="status" style="padding:12px 16px;margin:0 0 16px;background:#fff4dc" hidden></p>
+      <div id="content"></div>
+      <footer class="footer"><span>absurd © 2026</span><span>маленькие шаги тоже движение</span></footer>
+    </main>
+  </div>
+  <nav class="mobile-nav" id="mobileNav" aria-label="Основная навигация" inert></nav>
+  <div id="cloudToast" hidden style="position:fixed;z-index:30;left:50%;bottom:24px;transform:translateX(-50%);background:#171816;color:white;padding:12px 16px;border-radius:12px;max-width:calc(100% - 24px);font:12px system-ui,-apple-system,'Segoe UI',sans-serif"></div>
+  <link rel="preconnect" href="https://www.gstatic.com">
+  <script src="https://www.gstatic.com/firebasejs/13.3.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/13.3.0/firebase-app-check-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/13.3.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore-compat.js"></script>
+  <script src="./auth-client.js?v=session-restore-2"></script>
+  <script src="./app.js?v=@VERSION@"></script>
+</body>
+</html>
+

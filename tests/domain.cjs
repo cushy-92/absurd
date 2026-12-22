@@ -1,0 +1,70 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { execFileSync } = require('node:child_process');
+
+const root = path.resolve(__dirname, '..');
+const read = name => fs.readFileSync(path.join(root,name),'utf8');
+process.env.TZ='UTC';
+const RealDate=Date;
+class FrozenDate extends RealDate {
+  constructor(...args){super(...(args.length?args:['2026-12-14T12:00:00Z']));}
+  static now(){return Date.parse('2026-12-14T12:00:00Z');}
+}
+const test = (name,files,setup,expression,expected) => {
+  const source=files.map(read).join('\n');
+  const actual=vm.runInNewContext(setup+'\n'+source+'\n'+expression,{Date:FrozenDate});
+  assert.deepEqual(JSON.parse(JSON.stringify(actual)),expected,name);
+  console.log('PASS',name);
+};
+const common='src/app/common/';
+const today="const todayISO=()=> '2026-12-14';";
+test('finance recurring totals',[common+'finance/calculations.js'],today+`
+const data={transactions:[
+{type:'income', amount:1000, date:'2026-12-14', repeat:{frequency:'none'}},
+{type:'expense',amount:100,date:'2026-12-01',repeat:{frequency:'weekly',weekday:1}},
+{type:'saving',amount:250,date:'2026-11-10',repeat:{frequency:'monthly',monthDay:10}},
+{type:'income',amount:100,date:'2026-11-01',repeat:{frequency:'none'}}
+]};
+`,'sums()',{income:1000,expense:400,saving:250,out:650,balance:350});
+test('calendar date rollover and Moscow schedule time',[common+'calendar/model.js'],today,
+'([calendarDateAfter("2026-12-31",1), eventTimePassed({date:"2026-12-14",time:"13:00",endTime:"14:00",fromRuz:true}),eventTimePassed({date:"2026-12-14",time:"13:00",endTime:"14:00"})])',
+['2027-01-01',true,false]);
+const ics='BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:1\r\nDTSTART;VALUE=DATE:20261225\r\nSUMMARY:Дело\\, важное\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:2\r\nDTSTART:20261214T100000\r\nDTEND:20261214T110000\r\nRRULE:FREQ=WEEKLY;BYDAY=MO,WE\r\nSUMMARY:Пара\r\nEND:VEVENT\r\nEND:VCALENDAR';
+test('ICS import all-day and recurring events',[common+'calendar/ics.js'],today,
+`parseIcs(${JSON.stringify(ics)})`,[
+{title:'Дело, важное',date:'2026-12-25',time:'',note:'',icalUID:'1'},
+{title:'Пара',time:'10:00',endTime:'11:00',endDayOffset:0,note:'',repeatDays:['1','3'],startDate:'2026-12-14',enabled:true,icalUID:'2'}
+]);
+test('deadline status',[common+'deadlines/status.js'],today,
+'[{date:"2026-12-13"},{date:"2026-12-14"},{date:"2026-12-15"},{date:"2026-12-13",done:true}].map(x=>deadlineStatus(x))',
+['Просрочено','Сегодня','','Готово']);
+test('personal deadline reopens after newer SDO pending snapshot',
+['src/app/personal/polytech/deadline-state.js'],
+'const data={polytechDone:{a:100,b:100,c:100}};const polytechRows=[{key:"a",pendingCheckedAt:101},{key:"b",pendingCheckedAt:99},{key:"c",completed:true,pendingCheckedAt:101}];',
+'botDeadlines().map(({done,reopened})=>({done,reopened}))',
+[{done:false,reopened:true},{done:true,reopened:false},{done:true,reopened:false}]);
+test('public deadline retains existing manual completion',
+['src/app/root/polytech/deadline-state.js'],
+'const data={polytechDone:{a:true}};const polytechRows=[{key:"a"},{key:"b"},{key:"c",completed:true}];',
+'botDeadlines().map(x=>x.done)',[true,false,true]);
+
+for (const edition of ['', 'personal/']) {
+  const html=read(edition+'index.html');
+  const version=html.match(/name="absurd-shell-version" content="(\d+)"/)[1];
+  const worker=read(edition+'offline-worker.js');
+  const app=read(edition+'app.js');
+  assert.ok(html.includes(`./app.css?v=${version}`));
+  assert.ok(html.includes(`./app.js?v=${version}`));
+  for(const asset of [`app.css?v=${version}`,`app.js?v=${version}`,'auth-client.js?v=session-restore-2']) {
+    assert.ok(worker.includes(asset));
+    assert.ok(fs.existsSync(path.join(root,edition,asset.split('?')[0])));
+  }
+  assert.ok(app.includes(`offline-worker.js?v=${version}`));
+  assert.ok(worker.includes('key.startsWith(cachePrefix) && key !== CACHE'));
+  for (const filename of ['app.js','auth-client.js','offline-worker.js']) {
+    execFileSync(process.execPath,['--check',path.join(root,edition,filename)],{stdio:'inherit'});
+  }
+  console.log('PASS generated asset and worker consistency:',edition||'root');
+}

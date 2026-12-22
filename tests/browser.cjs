@@ -1,0 +1,253 @@
+/* Browser regression tests. All data are fictional; never access Firebase or a real SDO account. */
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const http = require('node:http');
+const path = require('node:path');
+const { chromium } = require('playwright');
+
+const project = path.resolve(__dirname, '..');
+const baseline = process.env.BASELINE_DIR;
+const version = fs.readFileSync(path.join(project,'index.html'),'utf8').match(/name="absurd-shell-version" content="(\d+)"/)[1];
+const types = {
+  '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png',
+  '.webmanifest': 'application/manifest+json',
+};
+
+const server = http.createServer((req, res) => {
+  const url = new URL(req.url, 'http://localhost');
+  const isBaseline = url.pathname.startsWith('/baseline/');
+  const prefix = isBaseline ? '/baseline/' : '/absurd/';
+  const root = isBaseline ? baseline : project;
+  if (!root || !url.pathname.startsWith(prefix)) { res.writeHead(404).end(); return; }
+  let relative = decodeURIComponent(url.pathname.slice(prefix.length));
+  if (!relative || relative.endsWith('/')) relative += 'index.html';
+  const file = path.resolve(root, relative);
+  if (!file.startsWith(path.resolve(root) + path.sep) || !fs.existsSync(file)) {
+    res.writeHead(404).end(); return;
+  }
+  res.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream' });
+  fs.createReadStream(file).pipe(res);
+});
+
+const date = (offset = 0) => {
+  const d = new Date(); d.setUTCDate(d.getUTCDate() + offset); return d.toISOString().slice(0, 10);
+};
+const today = date();
+const future = date(3);
+const fixture = {
+  transactions: [{ title: 'Тестовый доход', type: 'income', amount: 1000, date: today, repeat: {frequency:'none'} }],
+  events: [{ title: 'Тестовое событие', date: today, time: '10:00', endTime: '11:00' }],
+  dreams: [{ title: 'Тестовая мечта', note: 'План', when: 'летом' }],
+  goals: [{ title: 'Тестовая цель', steps: [{title:'Шаг 1', done:false}], target:1, progress:0 }],
+  deadlines: [{title:'Тестовый дедлайн', date:future, time:'23:59', done:false}],
+  notes: [{title:'Тестовая заметка', text:'Текст'}],
+};
+const rows = [{key:'lms:100', title:'Тестовый дедлайн бота', date:future, time:'23:59',
+  url:'https://lms.spbstu.ru/mod/assign/view.php?id=100', completed:false}];
+const lessons = [{title:'Тестовая пара Политеха', date:today, time:'12:00', endTime:'13:40',
+  type:'Практика', place:'Ауд. 100', group:'Тестовая группа'}];
+const grades = {lms:[{subject:'Тестовый предмет', grade:'5'}], hum:[], ibmst:[]};
+const uid = 'test-offline-account-123456789';
+const botUid = 'test-bot-id';
+
+const mockAuth = `(() => {
+  const data = ${JSON.stringify(fixture)};
+  const cached = () => ({ exists:true, state:structuredClone(data), savedAt:1 });
+  window.__writes = [];
+  window.absurdState = {
+    accountUid: () => ${JSON.stringify(uid)},
+    readCached: cached, read: async () => cached(),
+    write: async json => { window.__writes.push(JSON.parse(json)); },
+  };
+  window.absurdAuth = {signOut: async () => {}};
+  window.absurdPolytech = {
+    centralUid: ${JSON.stringify(botUid)},
+    ownerUid: () => ${JSON.stringify(uid)},
+    watchLinks: fn => {fn(${JSON.stringify(botUid)});return ()=>{};},
+    watchSnapshot: (_, fn) => {fn(${JSON.stringify(rows)}, ${JSON.stringify(lessons)}, ${JSON.stringify(grades)}, true, 1);return ()=>{};},
+  };
+  document.querySelector('.app').inert = false;
+  document.querySelector('#mobileNav').inert = false;
+  document.getElementById('accountEmail').textContent = 'test@example.invalid';
+  window.absurdAuthenticated = true;
+  window.absurdAuthChecked = true;
+  window.addEventListener('DOMContentLoaded', () => window.dispatchEvent(new Event('absurd:auth-ready')));
+})();`;
+
+const expectText = async (page, text) => {
+  await page.locator('#content').getByText(text, {exact:false}).first().waitFor({state:'visible'});
+};
+async function go(page, view, title) {
+  await page.evaluate(view => { location.hash = view; }, view);
+  await page.locator('#content h1').getByText(title, {exact:true}).count().then(async n => {
+    if (!n) await page.locator('#content h1').filter({hasText:title}).waitFor({state:'visible'});
+  });
+}
+async function setup(browser, origin, prefix, edition, mobile) {
+  const context = await browser.newContext({
+    viewport: mobile ? {width:390,height:844} : {width:1280,height:900},
+    timezoneId:'UTC', serviceWorkers:'block', reducedMotion:'reduce',
+  });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await context.route('https://**/*', r => r.fulfill({status:200,contentType:'application/javascript',body:''}));
+  await context.route('**/auth-client.js?*', r => r.fulfill({status:200,contentType:'application/javascript',body:mockAuth}));
+  await page.goto(origin + prefix + edition + '#home');
+  await page.locator('#cloudLoading').waitFor({state:'detached'});
+  return {context,page,errors};
+}
+
+const screens = [
+  ['home','В своём ритме.','Тестовая заметка'],
+  ['finance','Финансы','Тестовый доход'],
+  ['schedule','Календарь','Тестовая пара Политеха'],
+  ['dreams','Мечты','Тестовая мечта'],
+  ['goals','Цели','Тестовая цель'],
+  ['deadlines','Дедлайны','Тестовый дедлайн бота'],
+  ['grades','Мои оценки','Тестовый предмет'],
+  ['account','Личный аккаунт','test@example.invalid'],
+];
+async function screensSnapshot(page) {
+  const results = {};
+  for (const [view,title,sample] of screens) {
+    await go(page,view,title);
+    await expectText(page,sample);
+    results[view] = await page.locator('#content').innerHTML();
+  }
+  return results;
+}
+async function create(page, action, fields, after) {
+  await page.locator(`#content [data-action="${action}"]`).click();
+  const dialog = page.locator('#modal');
+  await dialog.waitFor({state:'visible'});
+  for (const [name,value] of Object.entries(fields)) {
+    await dialog.locator(`[name="${name}"]`).fill(value);
+  }
+  if(after) await after(dialog);
+  await dialog.locator('button[type="submit"]').click();
+  await dialog.waitFor({state:'hidden'});
+}
+async function checkWrites(page, key, title) {
+  await page.waitForFunction(([key,title]) => window.__writes.at(-1)?.[key]?.some(x => x.title===title),[key,title]);
+}
+async function interactions(page, edition) {
+  await go(page,'finance','Финансы');
+  await create(page,'income-form',{title:'Новый доход',amount:'250'});
+  await expectText(page,'Новый доход');
+  await checkWrites(page,'transactions','Новый доход');
+  await page.locator('#content [data-finance-tab="expense"]').click();
+  await create(page,'expense-form',{title:'Новый расход',amount:'50'});
+  await checkWrites(page,'transactions','Новый расход');
+  await go(page,'schedule','Календарь');
+  await create(page,'event-form',{title:'Новое событие',time:'15:30',endTime:'16:00'});
+  await checkWrites(page,'events','Новое событие');
+  await go(page,'deadlines','Дедлайны');
+  await create(page,'deadline-form',{title:'Новый дедлайн',date:future});
+  await checkWrites(page,'deadlines','Новый дедлайн');
+  await expectText(page,'Новый дедлайн');
+  await page.locator('#content [data-polytech-done="lms:100"]').click();
+  await page.waitForFunction(() => Boolean(window.__writes.at(-1)?.polytechDone?.['lms:100']));
+  const marked = await page.evaluate(() => window.__writes.at(-1).polytechDone['lms:100']);
+  assert.equal(typeof marked, edition === 'personal/' ? 'number' : 'boolean');
+  await go(page,'goals','Цели');
+  await create(page,'goal-form',{title:'Новая цель'});
+  await checkWrites(page,'goals','Новая цель');
+  await go(page,'dreams','Мечты');
+  await create(page,'dream-form',{title:'Новая мечта'});
+  await checkWrites(page,'dreams','Новая мечта');
+  await go(page,'home','В своём ритме.');
+  await create(page,'note-form',{title:'Новая заметка',note:'Текст заметки'});
+  await checkWrites(page,'notes','Новая заметка');
+}
+
+async function offline(browser,origin) {
+  const context = await browser.newContext({timezoneId:'UTC'});
+  await context.route('https://**/*',r=>r.fulfill({status:200,contentType:'application/javascript',body:''}));
+  try {
+    let page;
+    const pages = [];
+    const errors=[];
+    // Install both scopes online without a real account and seed only fictional offline data.
+    for (const edition of ['', 'personal/']) {
+      page = await context.newPage();
+      pages.push(page);
+      page.on('pageerror',e=>errors.push(e.message));
+      await page.goto(origin+'/absurd/'+edition);
+      await page.waitForFunction(async version => {
+        const reg = await navigator.serviceWorker.getRegistration();
+        return reg?.active?.scriptURL === new URL('offline-worker.js?v='+version,location.href).href && navigator.serviceWorker.controller?.scriptURL===reg.active.scriptURL;
+      },version,{timeout:20000});
+    }
+    await page.evaluate(({uid,fixture,botUid,rows,lessons,grades})=>{
+      const write=(key,value)=>localStorage.setItem(key,JSON.stringify(value));
+      write('absurd-offline-account',{uid,email:'test@example.invalid'});
+      write('absurd-cloud-cache:'+uid,fixture);
+      write('absurd-cloud-cache:'+uid+':time',1);
+      write('absurd-polytech-link:'+uid,botUid);
+      write('absurd-polytech-data:'+uid,{botUid,savedAt:1,snapshot:JSON.stringify([
+        ...rows,{key:'$ruz-schedule',kind:'ruz-schedule',weeks:{test:lessons}},
+        {key:'$sdo-grades',portals:grades}
+      ])});
+    },{uid,fixture,botUid,rows,lessons,grades});
+    const cacheKeys=await page.evaluate(()=>caches.keys());
+    assert.ok(cacheKeys.includes('absurd-shell:'+origin+'/absurd/:v'+version));
+    assert.ok(cacheKeys.includes('absurd-shell:'+origin+'/absurd/personal/:v'+version));
+    await context.setOffline(true);
+    for (const [i, edition] of ['', 'personal/'].entries()) {
+      page = pages[i];
+      await page.evaluate(()=>{ location.hash='finance'; });
+      await page.reload();
+      await page.locator('#cloudLoading').waitFor({state:'detached'});
+      assert.equal(await page.evaluate(()=>window.absurdOfflineSession),true);
+      await expectText(page,'Тестовый доход');
+      await go(page,'grades','Мои оценки');
+      await expectText(page,'Тестовый предмет');
+      await go(page,'schedule','Календарь');
+      await expectText(page,'Тестовая пара Политеха');
+      assert.ok(await page.locator('#offlineNotice').isVisible());
+      // No mutations while offline.
+      await page.locator('#content [data-action="event-form"]').click();
+      assert.equal(await page.locator('#modal').isVisible(),false);
+      assert.ok(await page.locator('#cloudToast').isVisible());
+      console.log('offline:',edition||'root','cached shell, styles, scripts, grades and calendar');
+    }
+    assert.deepEqual(errors,[]);
+  } finally {
+    await context.close();
+  }
+}
+
+(async()=>{
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  const origin='http://127.0.0.1:'+server.address().port;
+  const browser = await chromium.launch({
+    headless:true, ...(process.env.CHROMIUM_PATH && {executablePath:process.env.CHROMIUM_PATH}),
+    args:['--no-sandbox'],
+  });
+  try {
+    for(const edition of ['', 'personal/']) {
+      for(const mobile of [false,true]) {
+        const current=await setup(browser,origin,'/absurd/',edition,mobile);
+        try {
+          const snapshot=await screensSnapshot(current.page);
+          if(baseline) {
+            const before=await setup(browser,origin,'/baseline/',edition,mobile);
+            try {
+              assert.deepEqual(snapshot,await screensSnapshot(before.page));
+              assert.deepEqual(before.errors,[]);
+            } finally {await before.context.close();}
+          }
+          await interactions(current.page,edition);
+          assert.deepEqual(current.errors,[]);
+          console.log(edition||'root',mobile?'mobile':'desktop','all eight screens and CRUD passed');
+        } finally {await current.context.close();}
+      }
+    }
+    await offline(browser,origin);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+})().catch(error=>{console.error(error);server.close();process.exitCode=1});

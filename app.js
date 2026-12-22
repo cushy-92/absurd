@@ -1,0 +1,848 @@
+  (()=>{
+    const KEY='absurd-routine-v1';
+    const blank={transactions:[],events:[],dreams:[],goals:[],deadlines:[],notes:[]};
+    const todayISO=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+    const formatDate=value=>{if(!value)return 'Дата не указана';if(!/^\d{4}-\d{2}-\d{2}$/.test(value))return String(value);return new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',year:'numeric'}).format(new Date(value+'T12:00:00'))};
+    let data={...blank};let cloudReady=false;let cloudLoadStarted=false;let localRevision=0;let saveQueue=Promise.resolve();
+    let page='home';
+    let financeType='income';
+    const icons={home:'<svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="5" rx="2"/><rect x="13" y="10" width="8" height="11" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/></svg>',finance:'<svg viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H20v14H5.5A2.5 2.5 0 0 1 3 16.5z"/><path d="M3 8h17M15 12h2M7 5V3h11"/></svg>',schedule:'<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M16 3v4M8 3v4M3 10h18M8 14h3M8 17h7"/></svg>',dreams:'<svg viewBox="0 0 24 24"><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.64 5.64l1.42 1.42m9.88 9.88 1.42 1.42m0-12.72-1.42 1.42m-9.88 9.88-1.42 1.42"/><circle cx="12" cy="12" r="4"/></svg>',goals:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/><path d="m13 11 6-6"/></svg>',deadlines:'<svg viewBox="0 0 24 24"><path d="M5 21V4m0 1h14l-3 4 3 4H5"/></svg>',account:'<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c.6-4.2 3.3-6.5 8-6.5s7.4 2.3 8 6.5"/></svg>'};
+    const labels={home:'обзор',finance:'финансы',schedule:'календарь',dreams:'мечты',goals:'цели',deadlines:'дедлайны',grades:'мои оценки',account:'личный аккаунт',notifications:'уведомления'};
+    const initialPage=location.hash.slice(1);
+    if(Object.hasOwn(labels,initialPage))page=initialPage;
+    const $=s=>document.querySelector(s);const money=n=>new Intl.NumberFormat('ru-RU',{maximumFractionDigits:0}).format(Math.abs(n))+' ₽';
+    let accountSavedAt=0, polytexSavedAt=0;
+    const offlineMode=()=>!navigator.onLine||window.absurdOfflineSession===true;
+    function updateOfflineNotice(){
+      const notice=$('#offlineNotice');
+      notice.hidden=!offlineMode();
+      if(notice.hidden)return;
+      const savedAt=Math.max(accountSavedAt,polytexSavedAt);
+      const label=savedAt?new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short'}).format(new Date(savedAt)):'';
+      notice.textContent='Нет подключения к интернету · Только просмотр'+(label?' · Копия от '+label:'');
+    }
+    const offlineActions='[data-action],[data-import-ics],[data-import-deadlines],[data-toggle-event],[data-delete],[data-goal],[data-event],[data-deadline-check],[data-polytech-done],[data-goal-step],[data-polytech-central-unlink],[data-polytech-unlink],#deleteNote';
+    function blockOffline(event){
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const toast=$('#cloudToast');
+      toast.textContent='Нет подключения к интернету. Изменения доступны после подключения.';
+      toast.hidden=false;
+      setTimeout(()=>toast.hidden=true,3500);
+    }
+    document.addEventListener('click',event=>{
+      if(offlineMode()&&event.target.closest(offlineActions))blockOffline(event);
+    },true);
+    document.addEventListener('submit',event=>{
+      if(offlineMode()&&event.target.matches('#modal form,#polytechCentralForm'))blockOffline(event);
+    },true);
+    const safe=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    function save(){localRevision++;render();if(!cloudReady)return;const snapshot=JSON.stringify(data);saveQueue=saveQueue.then(()=>window.absurdState.write(snapshot)).catch(()=>{const toast=document.getElementById('cloudToast');if(toast){toast.textContent='Не удалось сохранить. Проверь подключение и повтори действие.';toast.hidden=false;setTimeout(()=>toast.hidden=true,4500)}})}
+    function dateLabel(){const d=new Date();return new Intl.DateTimeFormat('ru-RU',{weekday:'short',day:'numeric',month:'short'}).format(d).replace('.','')}
+    $('#today').textContent=dateLabel();
+    function empty(title,sub){return `<div class="empty"><strong>${title}</strong>${sub}</div>`}
+    const dayNames=['воскресенье','понедельник','вторник','среду','четверг','пятницу','субботу'];
+    const repeatDayLabel=d=>({0:'Каждое воскресенье',1:'Каждый понедельник',2:'Каждый вторник',3:'Каждую среду',4:'Каждый четверг',5:'Каждую пятницу',6:'Каждую субботу'})[Number(d)];
+    const countLabel=(n,a,b,c)=>{const x=n%100;return x>=11&&x<=14?c:n%10===1?a:n%10>=2&&n%10<=4?b:c};
+    const weekdayOptions=[['1','Пн'],['2','Вт'],['3','Ср'],['4','Чт'],['5','Пт'],['6','Сб'],['0','Вс']];
+    function occursToday(e){return e.repeatDays?e.enabled!==false&&(!e.startDate||todayISO()>=e.startDate)&&e.repeatDays.includes(String(new Date().getDay())):e.date===todayISO()}
+    function calendarDateAfter(date, days){
+      const shifted=new Date(date+'T12:00:00Z');
+      shifted.setUTCDate(shifted.getUTCDate()+days);
+      return shifted.toISOString().slice(0,10);
+    }
+    function eventRange(event){
+      if(!event.time)return 'Без времени';
+      if(!event.endTime)return event.time;
+      const days=event.endDayOffset||0;
+      return event.time+' – '+event.endTime+(days?' (+'+days+' дн.)':'');
+    }
+    function showEventDetails(index){
+      const event=data.events[index];
+      if(!event)return;
+      const dialog=$('#transactionDetailDialog');
+      const date=event.repeatDays
+        ? weekdayOptions.filter(([day])=>event.repeatDays.map(String).includes(day)).map(([,label])=>label).join(', ')+' · с '+formatDate(event.startDate||event.date)
+        : formatDate(event.date);
+      dialog.innerHTML=`<div class="event-details"><div class="card-head"><span class="eyebrow">Событие</span><button class="icon-button" type="button" data-close-transaction-details aria-label="Закрыть">×</button></div><h2>${safe(event.title)}</h2><p><strong>${safe(eventRange(event))}</strong><br>${safe(date)}</p>${event.note?`<p class="event-note">${safe(event.note)}</p>`:''}<button class="button small" type="button" data-edit-event="${index}">Редактировать</button></div>`;
+      dialog.showModal();
+    }
+    function eventTimePassed(event, now = new Date()) {
+      if (event.repeatDays && !occursToday(event)) return false;
+      const today = todayISO();
+      const date = event.repeatDays ? today : (event.date || today);
+      if (!event.time) return date < today;
+      const endDate=calendarDateAfter(date, event.endDayOffset||0);
+      const zone=event.fromRuz?'+03:00':'';
+      return new Date(endDate+'T'+(event.endTime||event.time)+zone).getTime() <= now.getTime();
+    }
+    function eventDone(event){return Boolean(event.done) || eventTimePassed(event)}
+    function calendarEvents(){
+      const subject=title=>String(title||'').normalize('NFKC').toLocaleLowerCase('ru')
+        .replace(/\s*[—–-]\s*(?:практика|лекция|лекции|лабораторная(?: работа)?)\s*$/u,'')
+        .replace(/\s+/gu,' ').trim();
+      const personal=data.events.map((event,index)=>({...event,index})).filter(event=>{
+        if(event.repeatDays||!event.date||!event.time)return true;
+        return !ruzLessons.some(lesson=>lesson.date===event.date&&lesson.time===event.time&&
+          (!event.endTime||lesson.endTime===event.endTime)&&
+          subject(lesson.title)===subject(event.title));
+      });
+      return [...personal,...ruzLessons];
+    }
+    function overviewToday(){
+      return calendarEvents().filter(occursToday);
+    }
+    function scheduleItems(events,limit){return events.slice().sort((a,b)=>(a.time||'').localeCompare(b.time||'')).slice(0,limit).map(e=>e.fromRuz?renderRuzRow(e,false):e.repeatDays?`<div class="list-item ${eventTimePassed(e)?'done':''}"><span class="tiny-icon orange">${icons.schedule}</span><button type="button" class="item-copy event-open" data-event-details="${e.index}"><span class="item-title">${safe(e.title)}</span><span class="item-meta">${safe(eventRange(e))} · повтор</span></button><span class="tag">${eventTimePassed(e)?'прошло':'сегодня'}</span></div>`:`<div class="list-item ${eventDone(e)?'done':''}"><input class="check" type="checkbox" data-event="${e.index}" ${eventDone(e)?'checked':''} aria-label="Отметить ${safe(e.title)}"><button type="button" class="item-copy event-open" data-event-details="${e.index}"><span class="item-title">${safe(e.title)}</span><span class="item-meta">${safe(eventRange(e))}</span></button><span class="tag">${eventDone(e)?'готово':'сегодня'}</span></div>`).join('')}
+    const icsEscape=s=>String(s||'').replace(/\\/g,'\\\\').replace(/\r?\n/g,'\\n').replace(/,/g,'\\,').replace(/;/g,'\\;');
+    const icsUnescape=s=>String(s||'').replace(/\\[nN]/g,'\n').replace(/\\([\\,;])/g,'$1');
+    function parseIcsDate(line){if(!line)return null;const value=line.slice(line.indexOf(':')+1).trim();if(/^\d{8}$/.test(value))return{date:`${value.slice(0,4)}-${value.slice(4,6)}-${value.slice(6,8)}`,time:'',allDay:true};const m=value.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})?(Z)?$/);if(!m)return null;if(m[7]){const d=new Date(Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5],+(m[6]||0)));return{date:`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`,time:`${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`,allDay:false}}return{date:`${m[1]}-${m[2]}-${m[3]}`,time:`${m[4]}:${m[5]}`,allDay:false}}
+    function parseIcs(text){const lines=text.replace(/\r\n[ \t]/g,'').replace(/\n[ \t]/g,'').split(/\r?\n/),blocks=[];let current=null;for(const line of lines){if(line==='BEGIN:VEVENT'){current=[];continue}if(line==='END:VEVENT'){if(current)blocks.push(current);current=null;continue}if(current)current.push(line)}const output=[];for(const props of blocks){const get=name=>props.find(line=>line.toUpperCase().startsWith(name+':')||line.toUpperCase().startsWith(name+';')),value=name=>{const line=get(name);return line?line.slice(line.indexOf(':')+1):''},start=parseIcsDate(get('DTSTART'));if(!start)continue;const end=parseIcsDate(get('DTEND'));const endFields=start.time&&end?.time?{endTime:end.time,endDayOffset:Math.max(0,Math.round((Date.parse(end.date)-Date.parse(start.date))/86400000))}:{};const title=icsUnescape(value('SUMMARY'))||'Новое дело',note=icsUnescape(value('DESCRIPTION')),uid=value('UID')||`ics-${start.date}-${title}`,rule=value('RRULE');if(!rule){output.push({title,date:start.date,time:start.time,...endFields,note,icalUID:uid});continue}const opts=Object.fromEntries(rule.split(';').map(part=>{const i=part.indexOf('=');return i<0?[part,'']:[part.slice(0,i),part.slice(i+1)]})),freq=opts.FREQ,interval=Math.max(1,Number(opts.INTERVAL)||1),byDay=(opts.BYDAY||'').split(',').map(code=>({SU:0,MO:1,TU:2,WE:3,TH:4,FR:5,SA:6})[code.slice(-2)]).filter(x=>x!==undefined),base=new Date(start.date+'T12:00:00'),baseUtc=Date.UTC(base.getFullYear(),base.getMonth(),base.getDate()),baseDay=base.getDate(),byMonthDay=(opts.BYMONTHDAY||'').split(',').map(Number).filter(Number.isFinite),until=(opts.UNTIL||'').slice(0,8),maxDate=new Date();maxDate.setDate(maxDate.getDate()+366);let count=0;const countLimit=Number(opts.COUNT)||Infinity,cap=Math.min(1100,Math.ceil((maxDate-base)/86400000)+2);if(freq==='WEEKLY'&&interval===1&&!opts.COUNT&&!opts.UNTIL){const weekdays=byDay.length?byDay:[base.getDay()];output.push({title,time:start.time,...endFields,note,repeatDays:weekdays.map(String),startDate:start.date,enabled:true,icalUID:uid});continue}for(let n=0;n<cap;n++){const d=new Date(baseUtc+n*86400000),iso=`${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}-${String(d.getUTCDate()).padStart(2,'0')}`,days=Math.floor(n),weeks=Math.floor(n/7),months=(d.getUTCFullYear()-base.getFullYear())*12+d.getUTCMonth()-base.getMonth(),years=d.getUTCFullYear()-base.getFullYear(),matches=freq==='DAILY'?days%interval===0:freq==='WEEKLY'?Math.floor(weeks/interval)===weeks/interval&&((byDay.length?byDay:[base.getDay()]).includes(d.getUTCDay())):freq==='MONTHLY'?months%interval===0&&(byMonthDay.length?byMonthDay.includes(d.getUTCDate()):d.getUTCDate()===baseDay):freq==='YEARLY'?years%interval===0&&d.getUTCMonth()===base.getMonth()&&d.getUTCDate()===baseDay:false;if(!matches)continue;count++;if(count>countLimit)break;if(until&&iso.replaceAll('-','')>until)break;if(iso<todayISO())continue;output.push({title,date:iso,time:start.time,...endFields,note,icalUID:uid})}}return output}
+    function exportIcs(){const weekdays=['SU','MO','TU','WE','TH','FR','SA'],now=new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'');const fmt=(date,time)=>{const d=(date||todayISO()).replaceAll('-','');return time?`${d}T${time.replace(':','')}00`:`${d}`};const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//absurd//Schedule//RU','CALSCALE:GREGORIAN','METHOD:PUBLISH'];data.events.forEach((e,i)=>{if(e.enabled===false)return;const recurring=!!e.repeatDays,date=recurring?(e.startDate||e.date||todayISO()):(e.date||todayISO());lines.push('BEGIN:VEVENT',`UID:${icsEscape(e.icalUID||`absurd-${date}-${i}@routine`)}`,`DTSTAMP:${now}`,`${e.time?'DTSTART':'DTSTART;VALUE=DATE'}:${fmt(date,e.time)}`);if(e.time&&e.endTime){lines.push(`DTEND:${fmt(calendarDateAfter(date,e.endDayOffset||0),e.endTime)}`)}else if(!e.time){const end=new Date(date+'T12:00:00');end.setDate(end.getDate()+1);lines.push(`DTEND;VALUE=DATE:${end.getFullYear()}${String(end.getMonth()+1).padStart(2,'0')}${String(end.getDate()).padStart(2,'0')}`)}lines.push(`SUMMARY:${icsEscape(e.title)}`);if(e.note)lines.push(`DESCRIPTION:${icsEscape(e.note)}`);if(recurring)lines.push(`RRULE:FREQ=WEEKLY;BYDAY=${e.repeatDays.map(Number).sort((a,b)=>a-b).map(d=>weekdays[d]).join(',')}`);lines.push('END:VEVENT')});lines.push('END:VCALENDAR');const blob=new Blob([lines.join('\r\n')+'\r\n'],{type:'text/calendar;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='absurd-calendar.ics';a.click();URL.revokeObjectURL(url)}
+    async function importIcs(file){
+      if(!file)return;
+      const events=parseIcs(await file.text());
+      if(offlineMode())throw new Error('Нет подключения к интернету.');
+      const key=event=>JSON.stringify([event.icalUID,event.repeatDays?null:event.date||'']);
+      const existing=new Map(data.events.filter(event=>event.icalUID).map(event=>[key(event),event]));
+      let added=0,updated=0;
+      for(const event of events){
+        const previous=existing.get(key(event));
+        if(!previous){
+          data.events.push(event);
+          existing.set(key(event),event);
+          added++;
+        }else if(previous.endTime===undefined&&event.endTime&&previous.time===event.time&&(!event.repeatDays||previous.startDate===event.startDate)){
+          previous.endTime=event.endTime;
+          previous.endDayOffset=event.endDayOffset;
+          updated++;
+        }
+      }
+      if(added||updated)save();
+      alert(added||updated?`Добавлено: ${added}. Время окончания добавлено к ${updated} событиям.`:'Изменений нет.');
+    }
+    function personalOpen(kind,index,title){
+      return `<button type="button" class="personal-open" data-personal-details="${kind}" data-index="${index}" aria-label="Открыть: ${safe(title)}"></button>`;
+    }
+    function goalChecklist(goal){
+      return Array.isArray(goal.steps)?goal.steps:null;
+    }
+    function showPersonalDetails(kind,index){
+      const record=data[kind==='goal'?'goals':'dreams'][index];
+      if(!record)return;
+      const panel=$('#transactionDetailDialog'),steps=kind==='goal'?goalChecklist(record):null;
+      const checklist=steps?.length?`<ul class="goal-checklist">${steps.map((step,i)=>`<li><label><input class="check" type="checkbox" data-goal-step="${i}" data-index="${index}" ${step.done?'checked':''}><span>${safe(step.title)}</span></label></li>`).join('')}</ul>`:'';
+      const body=kind==='dream'
+        ? `<p>${safe(record.when||'когда-нибудь')}</p>${record.note?`<p class="event-note">${safe(record.note)}</p>`:''}`
+        : `<p data-goal-progress>${record.progress} из ${record.target} шагов</p>${checklist}`;
+      panel.innerHTML=`<div class="event-details"><div class="card-head"><span class="eyebrow">${kind==='goal'?'Цель':'Мечта'}</span><button class="icon-button" type="button" data-close-transaction-details aria-label="Закрыть">×</button></div><h2>${safe(record.title)}</h2>${body}<button class="button small" type="button" data-edit-personal="${kind}" data-index="${index}">Редактировать</button></div>`;
+      panel.showModal();
+    }
+    function addGoalStep(step={title:'',done:false},focus=true){
+      const row=document.createElement('div');
+      row.className='goal-step-field';
+      row.dataset.done=String(Boolean(step.done));
+      row.innerHTML='<input name="stepTitle" placeholder="Название шага" aria-label="Название шага" required><button class="icon-button" type="button" data-remove-goal-step aria-label="Удалить шаг">×</button>';
+      const input=row.querySelector('input');
+      input.value=step.title;
+      $('#goalStepFields').append(row);
+      if(focus)input.focus();
+    }
+    function goalItems(limit){return data.goals.slice(0,limit).map((g,i)=>`<div class="list-item personal-card">${personalOpen('goal',i,g.title)}<span class="tiny-icon rose">${icons.goals}</span><div class="item-copy"><div class="item-title">${safe(g.title)}</div><div class="goal-progress"><span style="width:${Math.min(100,Math.round(g.progress/Math.max(1,g.target)*100))}%"></span></div><div class="item-meta">${g.progress} / ${g.target} шагов</div></div>${goalChecklist(g)?'':`<div class="goal-controls"><button class="icon-button" data-goal="${i}" data-delta="-1" aria-label="Уменьшить прогресс">−</button><button class="icon-button" data-goal="${i}" data-delta="1" aria-label="Добавить шаг">+</button></div>`}</div>`).join('')}
+    function expectedThisMonth(record){const amount=Number(record.amount||0),start=record.date||todayISO(),now=new Date(),year=now.getFullYear(),month=now.getMonth(),days=new Date(year,month+1,0).getDate(),repeat=record.repeat||{frequency:'none'};if(repeat.frequency==='weekly'){let count=0;for(let d=1;d<=days;d++){const date=new Date(year,month,d),iso=`${year}-${String(month+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;if(date.getDay()===Number(repeat.weekday)&&iso>=start)count++}return amount*count}if(repeat.frequency==='monthly'){const day=Number(repeat.monthDay)||Number(start.slice(8,10));return day<=days&&`${year}-${String(month+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`>=start?amount:0}return start.slice(0,7)===`${year}-${String(month+1).padStart(2,'0')}`?amount:0}
+    function sums(){let income=0,expense=0,saving=0;data.transactions.forEach(x=>{const amount=expectedThisMonth(x);if(x.type==='income')income+=amount;else if(x.type==='saving')saving+=amount;else expense+=amount});const out=expense+saving;return{income,expense,saving,out,balance:income-out}}
+    function budgetWarning(){const {income,out}=sums();return out>income?`<div class="budget-alert" role="alert"><span class="budget-alert-mark">!</span><div><strong>План выше доходов</strong><div>Расходы и накопления превышают доходы на ${money(out-income)}.</div></div></div>`:''}
+    let noteBeingEdited=null;
+    let noteDeleteArmed=false;
+    function homeNotes(){
+      if(!data.notes.length)return '';
+      return `<section aria-labelledby="homeNotesTitle"><div class="section-row"><h2 id="homeNotesTitle">Заметки</h2></div>
+        <div class="grid note-grid">${data.notes.map((note,index)=>`<button type="button" class="card note-card" data-note-edit="${index}" aria-label="Редактировать заметку: ${safe(note.title)}"${index===data.notes.length-1?' id="newestNote"':''}><span class="note-card-title">${safe(note.title)}</span><span class="note-card-text">${safe(note.text)}</span></button>`).reverse().join('')}</div></section>`;
+    }
+    function homeDeadlines(){
+      const now=new Date();
+      const upcoming=[...data.deadlines,...botDeadlines()]
+        .filter(deadline=>deadline.date&&!deadline.done&&deadlineStatus(deadline,now)!=='Просрочено')
+        .sort((a,b)=>a.date.localeCompare(b.date)||(a.time||'23:59').localeCompare(b.time||'23:59'))
+        .slice(0,2);
+      const rows=upcoming.map(deadline=>{
+        const due=deadline.date===todayISO()?'Сегодня':formatDate(deadline.date);
+        const details=[deadline.subject,due,deadline.time&&'до '+deadline.time].filter(Boolean).join(' · ');
+        return `<div class="list-item"><span class="tiny-icon orange" aria-hidden="true">${icons.deadlines}</span>
+          <div class="item-copy"><div class="item-title">${safe(deadline.title)}</div><div class="item-meta">${safe(details)}</div></div></div>`;
+      }).join('');
+      return `<section class="card compact-card"><div class="card-head"><span class="card-title">Ближайшие дедлайны</span><button class="text-link" data-go="deadlines">ВСЕ ДЕДЛАЙНЫ</button></div>
+        ${rows?`<div class="list">${rows}</div>`:polytechBotUid&&polytechLoading?'<p class="item-meta" role="status">Загружаем дедлайны…</p>':empty('Нет ближайших дедлайнов','')}</section>`;
+    }
+    function home(){const s=sums(),todayEvents=overviewToday(),done=todayEvents.filter(eventDone).length;return `<div class="page-head home-head"><div><div class="eyebrow">личное пространство · сегодня</div><h1>В своём ритме.</h1><p class="page-sub">Держи важное рядом. Остальное подождёт.</p></div><div class="home-actions"><button class="button ghost" type="button" data-action="note-form">Сделать заметку</button><button class="button" data-go="schedule">Добавить дело</button></div></div>${budgetWarning()}
+      <div class="grid overview-grid"><section class="card hero-card"><h2>Немного порядка.<br>Больше воздуха.</h2><p>Финансы, планы и большие мечты — в одном месте, чтобы проще было двигаться к своему.</p></section>
+      <button type="button" class="card stat-card" data-go="finance" aria-label="Открыть раздел «Финансы»"><span class="stat-top"><span class="eyebrow">прогноз остатка за месяц</span><span class="tiny-icon purple">${icons.finance}</span></span><span><span class="stat-value">${data.transactions.length?money(s.balance):'—'}</span><span class="stat-label">${data.transactions.length?`Доходы ${money(s.income)} · расходы ${money(s.expense)} · отложено ${money(s.saving)}`:'Добавь первую запись'}</span></span><span class="stat-hint">ФИНАНСЫ</span></button>
+      <button type="button" class="card stat-card" data-go="schedule" aria-label="Открыть раздел «Календарь»"><span class="stat-top"><span class="eyebrow">сегодня</span><span class="tiny-icon calendar-green">${icons.schedule}</span></span><span><span class="stat-value">${done}<span style="font-size:17px;color:#aaa"> / ${todayEvents.length}</span></span><span class="stat-label">${todayEvents.length?'дел выполнено':'план пока чистый'}</span></span><span class="stat-hint">КАЛЕНДАРЬ</span></button>
+      <button type="button" class="card stat-card" data-go="dreams" aria-label="Открыть раздел «Мечты»"><span class="stat-top"><span class="eyebrow">мечты</span><span class="tiny-icon blue">${icons.dreams}</span></span><span><span class="stat-value">${data.dreams.length}</span><span class="stat-label">идей в списке</span></span><span class="stat-hint">МЕЧТЫ</span></button>
+      <button type="button" class="card stat-card" data-go="goals" aria-label="Открыть раздел «Цели»"><span class="stat-top"><span class="eyebrow">фокус</span><span class="tiny-icon rose">${icons.goals}</span></span><span><span class="stat-value">${data.goals.length}</span><span class="stat-label">целей в движении</span></span><span class="stat-hint">ЦЕЛИ</span></button></div>
+      <div class="section-row"><h2>Твой день и фокус</h2><span class="eyebrow">коротко и по делу</span></div>
+      <div class="grid below-grid"><section class="card compact-card"><div class="card-head"><span class="card-title">План на сегодня</span><button class="text-link" data-go="schedule">ОТКРЫТЬ</button></div>${todayEvents.length?`<div class="list">${scheduleItems(todayEvents,3)}</div>`:empty('Пока свободно','Добавь пару дел, чтобы собрать день.')}</section>
+      <section class="card compact-card"><div class="card-head"><span class="card-title">Ближайшая цель</span><button class="text-link" data-go="goals">ВСЕ ЦЕЛИ</button></div>${data.goals.length?`<div class="list">${goalItems(1)}</div>`:empty('Выбери направление','Одна ясная цель — хорошее начало.')}</section>
+      <section class="card compact-card"><div class="card-head"><span class="card-title">Последние финансы</span><button class="text-link" data-go="finance">ОТКРЫТЬ</button></div>${data.transactions.length?`<div class="list">${data.transactions.slice(-2).reverse().map(t=>`<div class="list-item"><span class="tiny-icon ${t.type==='income'?'green':'orange'}">${icons.finance}</span><div class="item-copy"><div class="item-title">${safe(t.title)}</div><div class="item-meta">${safe(t.category||'')}</div></div><span class="money-amount ${t.type==='income'?'positive':'negative'}">${t.type==='income'?'+':'−'}${money(t.amount)}</span></div>`).join('')}</div>`:empty('Здесь будет ясность','Начни учитывать доходы и расходы.')}</section>${homeDeadlines()}</div>${homeNotes()}`}
+    function financeGroups(records, defaultCategory, renderRow){
+      const groups=new Map();
+      for(const record of records.slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')))){
+        const name=String(record.category||'').trim().replace(/\s+/g,' ')||defaultCategory;
+        const key=name.toLocaleLowerCase('ru');
+        if(!groups.has(key))groups.set(key,{name,records:[]});
+        groups.get(key).records.push(record);
+      }
+      return [...groups.values()].sort((a,b)=>a.name.localeCompare(b.name,'ru')).map(group=>{
+        const total=group.records.reduce((sum,record)=>sum+expectedThisMonth(record),0);
+        return `<section class="finance-category"><div class="card-head finance-category-head"><h2>${safe(group.name)}</h2><span class="item-meta">${money(total)} за месяц</span></div><div class="list">${group.records.map(renderRow).join('')}</div></section>`;
+      }).join('');
+    }
+    function deadlineStatus(deadline, now=new Date()){
+      if(deadline.done)return 'Готово';
+      if(deadline.date<todayISO()||(deadline.time&&new Date(deadline.date+'T'+deadline.time)<=now))return 'Просрочено';
+      return deadline.date===todayISO()?'Сегодня':'';
+    }
+    let polytechRows=[];
+    let polytechGrades=null;
+    let ruzLessons=[];
+    let polytechBotUid='';
+    let polytechLinkKnown=false;
+    let polytechLoading=true;
+    let polytechStatus='';
+    let stopPolytechLinks=()=>{};
+    let stopPolytechDeadlines=()=>{};
+    function safeMoodleUrl(url){
+      return typeof url==='string'&&/^https:\/\/(?:dl-ibmst|lms|dl-hum)\.spbstu\.ru\/mod\/(?:assign|quiz)\/view\.php\?id=\d+$/.test(url);
+    }
+    function botDeadlines(){
+      return polytechRows.map(row=>({
+        ...row, done:row.completed===true||data.polytechDone?.[row.key]===true, fromBot:true
+      }));
+    }
+    function renderPolytech(){
+      if(cloudReady&&['deadlines','grades','account','schedule','home'].includes(page)){
+        const historyOpen=$('.past-events')?.open;
+        renderSafe();
+        if(historyOpen&&$('.past-events'))$('.past-events').open=true;
+      }
+    }
+    function startPolytech(){
+      stopPolytechLinks();
+      if(!window.absurdPolytech)return;
+      stopPolytechLinks=window.absurdPolytech.watchLinks(botUid=>{
+        if(polytechLinkKnown&&polytechBotUid===botUid)return;
+        polytechLinkKnown=true;
+        stopPolytechDeadlines();
+        polytechBotUid=botUid;
+        polytechLoading=Boolean(botUid);
+        polytechRows=[];
+        polytechGrades=null;
+        ruzLessons=[];
+        polytechStatus=botUid?'Ожидаем первую успешную проверку.':'';
+        renderPolytech();
+        if(!botUid)return;
+        stopPolytechDeadlines=window.absurdPolytech.watchSnapshot(botUid,(rows,lessons,gradesByPortal,hasSnapshot,savedAt)=>{
+          polytexSavedAt=savedAt||0;
+          updateOfflineNotice();
+          polytechLoading=false;
+          polytechRows=rows.filter(row=>row&&safeMoodleUrl(row.url)&&
+            /^\d{4}-\d{2}-\d{2}$/.test(row.date)&&/^\d{2}:\d{2}$/.test(row.time)&&
+            typeof row.title==='string'&&/^[a-z0-9.-]+:\d+$/.test(row.key));
+          polytechGrades=gradesByPortal;
+          ruzLessons=lessons.filter(lesson=>lesson&&typeof lesson.title==='string'&&
+            /^\d{4}-\d{2}-\d{2}$/.test(lesson.date)&&
+            /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(lesson.time)&&
+            /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(lesson.endTime)&&
+            lesson.time<lesson.endTime).map(({title,date,time,endTime,type,place,group},ruzIndex)=>({
+              title,date,time,endTime,
+              type:typeof type==='string'?type:'',
+              place:typeof place==='string'?place:'',
+              group:typeof group==='string'?group:'',
+              ruzIndex,fromRuz:true
+            }));
+          polytechStatus=!hasSnapshot?'Ожидаем первую успешную проверку.':polytechRows.length?'Дедлайны синхронизированы.':'Пока нет заданий с датой.';
+          renderPolytech();
+        },()=>{
+          polytechLoading=false;
+          polytechStatus='Не удалось прочитать дедлайны PolytexBot.';
+          renderPolytech();
+        });
+      },()=>{
+        polytechLoading=false;
+        polytechStatus='Подключение пока недоступно. Проверь правила Firestore.';
+        renderPolytech();
+      });
+    }
+    function personalBotSetup(){
+      if(!polytechLinkKnown || offlineMode())return '';
+      const upload = `<p class="page-sub">В календаре СДО выбери «Экспортировать события», укажи период и нажми «Экспорт». Загрузи полученный файл сюда.</p>
+        <button type="button" class="button small" data-import-deadlines>Загрузить дедлайны</button>
+        <input type="file" id="deadlineIcsFile" accept=".ics,text/calendar" hidden>
+        <p class="item-meta">Разовый импорт. Для новых заданий загрузи свежий файл. Оценки и пуши через бота подключаются отдельно.</p>`;
+      if(!window.absurdPolytech.createBotKey)return upload;
+      return `${upload}<details style="margin-top:16px">
+        <summary style="cursor:pointer;font-weight:700">Автообновление через личного бота</summary>
+        <ol style="padding-inline-start:24px;line-height:1.55">
+          <li><a href="https://github.com/cushy-92/absurd-polytech-bot" target="_blank" rel="noopener noreferrer"><strong>Открой шаблон бота</strong></a> и создай приватную копию: <strong>Use this template → Create a new repository → Private</strong>.</li>
+          <li><strong>Добавь данные в копию.</strong> Открой <strong>Settings → Secrets and variables → Actions</strong>. Во вкладке <strong>Secrets</strong> добавь четыре значения:
+            <ul>
+              <li><code>SDO_USERNAME</code> — логин СПбПУ</li>
+              <li><code>SDO_PASSWORD</code> — пароль СПбПУ</li>
+              <li><code>ABSURD_OWNER_UID</code> и <code>ABSURD_BOT_REFRESH_TOKEN</code> — значения по кнопке ниже</li>
+            </ul>
+            <button type="button" class="button ghost small" data-personal-bot-key>Получить ключи подключения</button>
+            <div>Для расписания добавь ссылку на группу во вкладке <strong>Variables</strong> под именем <code>RUZ_GROUP_URL</code>.</div>
+          </li>
+          <li><strong>Запусти бота.</strong> В копии открой <strong>Actions → Preview Moodle deadlines → Run workflow</strong>. Если GitHub попросит включить запуски, нажми <strong>Enable workflows</strong>.</li>
+        </ol>
+        <details><summary>Не вижу кнопку Use this template</summary><p class="page-sub">Открой <a href="https://github.com/new/import" target="_blank" rel="noopener noreferrer">Import repository</a>, вставь адрес шаблона и выбери Private.</p></details>
+      </details>`;
+    }
+    function polytechPanel(){
+      if(!window.absurdPolytech||!window.absurdAuthenticated)return '';
+      const centralConnected=polytechBotUid===window.absurdPolytech.centralUid;
+      const connection=centralConnected?`<div style="margin-top:16px"><strong>PolytexBot подключён</strong><p class="page-sub">Действующее подключение сохранено. После отключения повторное подключение через пароль недоступно.</p><button type="button" class="button ghost small" data-polytech-central-unlink>Отключить PolytexBot</button></div>`:polytechBotUid?`<p class="page-sub">Действующая привязка сохранена.</p><button type="button" class="button ghost small" data-polytech-unlink>Отключить бота</button>`:personalBotSetup();
+      return `<section class="card schedule-day" style="max-width:620px"><h2>Учёба · СПбПУ</h2>${polytechBotUid?'<p class="page-sub">Бот переносит расписание, дедлайны и оценки.</p>':''}${polytechStatus?`<p class="page-sub">${safe(polytechStatus)}</p>`:''}${connection}</section>`;
+    }
+    document.addEventListener('click',async event=>{
+      const keyButton=event.target.closest('[data-personal-bot-key]');
+      if(keyButton){
+        if(!polytechLinkKnown || polytechBotUid || offlineMode())return;
+        keyButton.disabled=true;
+        const owner=window.absurdPolytech.ownerUid();
+        try{
+          const key=await window.absurdPolytech.createBotKey();
+          if(window.absurdPolytech.ownerUid()!==owner || key.ownerUid!==owner)return;
+          window.prompt('Скопируй в GitHub Secret ABSURD_OWNER_UID',key.ownerUid);
+          window.prompt('Скопируй в GitHub Secret ABSURD_BOT_REFRESH_TOKEN. Чтобы получить новый ключ, отключи личного бота и подключи снова.',key.refreshToken);
+        }catch{alert('Не удалось создать ключ. Проверь подключение и подтверждение почты.');}
+        finally{keyButton.disabled=false;}
+        return;
+      }
+      const centralUnlink=event.target.closest('[data-polytech-central-unlink]');
+      if(centralUnlink){
+        if(!confirm('Отключить PolytexBot и удалить сохранённые данные синхронизации?'))return;
+        centralUnlink.disabled=true;
+        try{await window.absurdPolytech.disconnectCentral();polytechStatus='';}
+        catch{alert('Не удалось отключить СПбПУ. Попробуй ещё раз.');centralUnlink.disabled=false;}
+        return;
+      }
+      if(!event.target.closest('[data-polytech-unlink]'))return;
+      try{await window.absurdPolytech.unlink();}
+      catch{alert('Не удалось отключить бота.');}
+    });
+    document.addEventListener('change',event=>{
+      const key=event.target.dataset?.polytechDone;
+      if(!key||!cloudReady||!polytechRows.some(row=>row.key===key&&!row.completed))return;
+      data.polytechDone??={};
+      if(event.target.checked)data.polytechDone[key]=true;
+      else delete data.polytechDone[key];
+      save();
+    });
+    window.addEventListener('absurd:auth-ready',startPolytech);
+    window.addEventListener('absurd:auth-checked',()=>{
+      if(window.absurdAuthenticated)return;
+      stopPolytechLinks();
+      stopPolytechDeadlines();
+      polytechRows=[];
+      polytechGrades=null;
+      ruzLessons=[];
+      polytechBotUid='';
+      polytechLinkKnown=false;
+      polytechLoading=true;
+      polytechStatus='';
+    });
+    async function importDeadlines(file){
+      if(!file)return;
+      const contents=(await file.text()).replace(/^\uFEFF/,'').replace(/\r?\n[ \t]/g,'');
+      if(offlineMode())throw new Error('Нет подключения к интернету.');
+      if(!/^BEGIN:VCALENDAR\s*$/im.test(contents))throw new Error('Выбери файл календаря .ics.');
+      const known=new Set(data.deadlines.map(deadline=>deadline.importKey).filter(Boolean));
+      const added=[];
+      for(const block of contents.matchAll(/^BEGIN:(VEVENT|VTODO)\r?\n([\s\S]*?)^END:\1\s*$/gim)){
+        const kind=block[1].toUpperCase();
+        const lines=block[2].split(/\r?\n/);
+        const property=name=>lines.find(line=>line.split(/[:;]/,1)[0].toUpperCase()===name);
+        const value=name=>{const line=property(name);return line?.slice(line.indexOf(':')+1)||''};
+        const start=parseIcsDate(property('DTSTART'));
+        const end=parseIcsDate(property('DTEND'));
+        const due=kind==='VTODO'?parseIcsDate(property('DUE'))||start:(end?.time?end:start);
+        if(!due||value('STATUS').toUpperCase()==='CANCELLED')continue;
+        const title=icsUnescape(value('SUMMARY')).trim()||'Новый дедлайн';
+        const note=icsUnescape(value('DESCRIPTION'));
+        const uid=value('UID');
+        const importKey=JSON.stringify(uid?[kind,uid,value('RECURRENCE-ID')]:[kind,due.date,due.time,title,note]);
+        if(known.has(importKey))continue;
+        known.add(importKey);
+        added.push({title,note,date:due.date,time:due.time,done:value('STATUS').toUpperCase()==='COMPLETED',importKey});
+      }
+      if(!added.length){alert('Новых записей с датой не найдено.');return}
+      data.deadlines.push(...added);
+      save();
+      alert('Добавлено дедлайнов: '+added.length);
+    }
+    function deadlineMetadata(deadline){
+      const subject=typeof deadline.subject==='string'&&deadline.subject.trim();
+      const opening=/^\d{4}-\d{2}-\d{2}$/.test(deadline.openDate)
+        ? `Открытие: ${formatDate(deadline.openDate)}${deadline.openTime?' в '+deadline.openTime:''}` : '';
+      return `${subject?`<span class="deadline-subject">${safe(subject)}</span>`:''}
+        <span class="item-meta deadline-meta"><span>${deadline.time?'До '+safe(deadline.time):'Срок без времени'}</span>
+        ${opening?`<span>${safe(opening)}</span>`:''}</span>`;
+    }
+    function grades(){
+      const reports=polytechGrades&&typeof polytechGrades==='object'&&!Array.isArray(polytechGrades)
+        ? Object.values(polytechGrades).filter(Array.isArray) : [];
+      const rows=reports.flat().filter(row=>typeof row?.subject==='string'&&typeof row.grade==='string')
+        .sort((a,b)=>a.subject.localeCompare(b.subject,'ru'));
+      let body;
+      if(rows.length){
+        body=`<table class="grades-table"><thead><tr><th scope="col">Предмет</th><th scope="col">Оценка</th></tr></thead>
+          <tbody>${rows.map(row=>`<tr><td>${safe(row.subject)}</td><td><span class="grade-value">${safe(row.grade)}</span></td></tr>`).join('')}</tbody></table>`;
+      }else if(polytechLoading){
+        body='<p role="status">Загружаем оценки…</p>';
+      }else if(!polytechBotUid){
+        body=`${empty('Оценки в СДО','Открой официальный учебный портал через личный аккаунт.')}
+          <a class="button ghost small" href="#account" data-go="account">Личный аккаунт</a>`;
+      }else if(!reports.length){
+        body=empty('Оценки ещё не синхронизированы','Они появятся после успешной проверки СДО.');
+      }else{
+        body=empty('В СДО пока нет оценок','');
+      }
+      const partial=reports.length>0&&reports.length<3&&polytechBotUid===window.absurdPolytech?.centralUid;
+      return `<div class="entry-head schedule-heading"><div class="schedule-title-row grades-title-row"><div class="grades-title"><a class="calendar-tool" href="#deadlines" data-go="deadlines" aria-label="Вернуться к дедлайнам" title="Вернуться к дедлайнам"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg></a><h1>Мои оценки</h1></div></div><p class="page-sub">Общая оценка по каждому предмету из СДО.</p></div>
+        ${partial?'<p class="page-sub" role="status">Данные пока получены не со всех порталов СДО.</p>':''}
+        <section class="card grades-card">${body}</section>`;
+    }
+    function deadlines(){
+      const rows=[...data.deadlines.map((deadline,index)=>({...deadline,index})),...botDeadlines()]
+        .sort((a,b)=>a.date.localeCompare(b.date)||Number(Boolean(a.done))-Number(Boolean(b.done))||(a.time||'23:59').localeCompare(b.time||'23:59'));
+      const groups=new Map();
+      for(const deadline of rows){
+        const archived=deadline.done||deadlineStatus(deadline)==='Просрочено';
+        if(archived!==deadlineHistory)continue;
+        if(!groups.has(deadline.date))groups.set(deadline.date,[]);
+        groups.get(deadline.date).push(deadline);
+      }
+      const renderRow=deadline=>{
+        const status=deadlineStatus(deadline);
+        if(deadline.fromBot)return `<div class="list-item ${deadline.done?'done':''}"><input class="check" type="checkbox" data-polytech-done="${safe(deadline.key)}" ${deadline.done?'checked':''} ${deadline.completed?'disabled':''} aria-label="Отметить: ${safe(deadline.title)}"><a class="item-copy event-open" href="${safe(deadline.url)}" target="_blank" rel="noopener noreferrer"><span class="item-title">${safe(deadline.title)}</span>${deadlineMetadata(deadline)}</a>${status&&status!=='Сегодня'?`<span class="tag ${status==='Просрочено'?'deadline-late':''}">${status}</span>`:''}</div>`;
+        return `<div class="list-item ${deadline.done?'done':''}"><input class="check" type="checkbox" data-deadline-check="${deadline.index}" ${deadline.done?'checked':''} aria-label="Отметить: ${safe(deadline.title)}"><button class="item-copy event-open" type="button" data-edit-deadline="${deadline.index}"><span class="item-title">${safe(deadline.title)}</span>${deadlineMetadata(deadline)}</button>${status&&status!=='Сегодня'?`<span class="tag ${status==='Просрочено'?'deadline-late':''}">${status}</span>`:''}<button class="icon-button" type="button" data-delete="deadline" data-index="${deadline.index}" aria-label="Удалить дедлайн">×</button></div>`;
+      };
+      const today=todayISO();
+      const renderGroups=source=>[...source].map(([date,items])=>`<section class="card schedule-day deadline-list${deadlineHistory?' deadline-history-day':''}${date===today?' deadline-day-current':''}"><div class="card-head"><div class="today-heading">${calendarDayHeading(date)}${date===today?'<span class="tag deadline-today">СЕГОДНЯ</span>':''}</div><span class="eyebrow">${items.length} ${countLabel(items.length,'дедлайн','дедлайна','дедлайнов')}</span></div><div class="list">${items.map(renderRow).join('')}</div></section>`).join('');
+      const dates=deadlineWeekMode==='week'?weekDates(selectedDate('deadlines')):[selectedDate('deadlines')];
+      const cards=renderGroups(deadlineHistory?new Map([...groups].reverse()):deadlineWeekMode==='all'?groups:new Map([...groups].filter(([date])=>dates.includes(date))));
+      return `<div class="entry-head schedule-heading"><div class="eyebrow">сроки задач</div><div class="schedule-title-row"><h1>Дедлайны</h1><div class="schedule-tools"><a class="calendar-tool grades-tool" href="#grades" data-go="grades" aria-label="Мои оценки" title="Мои оценки"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v14H4zM8 9h8M8 13h3m3 2 2 2 3-4"/></svg></a><button class="calendar-tool" type="button" data-import-deadlines aria-label="Импорт дедлайнов" title="Импорт дедлайнов"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg></button><button class="calendar-tool calendar-tool-add" type="button" data-action="deadline-form" aria-label="Добавить дедлайн" title="Добавить дедлайн"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><input type="file" id="deadlineIcsFile" accept=".ics,text/calendar" hidden></div></div><p class="page-sub">Следи за сроками и отмечай выполненное.</p>${polytechLoading?'<p class="page-sub" role="status">Загружаем дедлайны PolytexBot…</p>':''}</div>${`<div class="segment deadline-tabs" role="tablist" aria-label="Дедлайны"><button type="button" role="tab" aria-selected="${!deadlineHistory}" class="segment-button ${!deadlineHistory?'active':''}" data-deadline-tab="current">Актуальные</button><button type="button" role="tab" aria-selected="${deadlineHistory}" class="segment-button ${deadlineHistory?'active':''}" data-deadline-tab="history">История</button></div>`}${deadlineHistory?'':weekPicker('deadlines',d=>groups.has(d))}${cards||`<section class="card schedule-day deadline-list">${polytechLoading?'':empty(deadlineHistory?'История пока пуста':deadlineWeekMode==='all'?'Нет предстоящих дедлайнов':deadlineWeekMode==='week'?'На этой неделе нет предстоящих дедлайнов':'На этот день нет предстоящих дедлайнов','')}</section>`}`;
+    }
+    function finance(){const type=financeType,isIncome=type==='income',isSaving=type==='saving',isPositive=isIncome||isSaving,records=data.transactions.map((t,index)=>({...t,index})).filter(t=>t.type===type),total=records.reduce((sum,t)=>sum+expectedThisMonth(t),0),title=isSaving?'накопления':isIncome?'доходы':'расходы',action=isSaving?'Отложить деньги':`Добавить ${isIncome?'доход':'расход'}`,sectionTitle=isSaving?'Накопления':isIncome?'Поступления':'Расходы';return `<div class="entry-head"><div><div class="eyebrow">планируй деньги удобно</div><h1>Финансы</h1><p class="page-sub">Учитывай доходы, расходы и то, что откладываешь.</p></div><button class="button" data-action="${type}-form">+ ${action}</button></div>${budgetWarning()}<div class="segment" role="tablist" aria-label="Раздел финансов"><button type="button" role="tab" aria-selected="${isIncome}" class="segment-button ${isIncome?'active':''}" data-finance-tab="income">Доходы</button><button type="button" role="tab" aria-selected="${type==='expense'}" class="segment-button ${type==='expense'?'active':''}" data-finance-tab="expense">Расходы</button><button type="button" role="tab" aria-selected="${isSaving}" class="segment-button ${isSaving?'active':''}" data-finance-tab="saving">Накопления</button></div><div class="entry-stats"><div class="mini-stat"><div class="v ${isPositive?'positive':'negative'}">${money(total)}</div><div class="l">${title} за этот месяц</div></div><div class="mini-stat"><div class="v">${records.length}</div><div class="l">записей</div></div></div><section class="card"><div class="card-head"><span class="card-title">${sectionTitle}</span><span class="eyebrow">${records.length} ${records.length===1?'запись':'записей'}</span></div>${records.length?financeGroups(records,isIncome?'Доход':isSaving?'Накопления':'Расход',t=>{const r=t.repeat||{frequency:'none'},when=r.frequency==='weekly'?repeatDayLabel(r.weekday):r.frequency==='monthly'?'Каждое '+(r.monthDay||Number((t.date||'').slice(8,10)))+'-е число':formatDate(t.date);return `<div class="list-item transaction-row"><button type="button" class="transaction-open" data-transaction-details="${t.index}" aria-label="Подробнее: ${safe(t.title)}"><span class="tiny-icon ${isIncome?'green':isSaving?'purple':'orange'}">${icons.finance}</span><span class="item-copy"><span class="item-title">${safe(t.title)}</span><span class="item-meta">${safe(when)}${r.frequency!=='none'&&t.date?' · с '+safe(formatDate(t.date)):''}</span></span><span class="money-amount ${isPositive?'positive':'negative'}">${isPositive?'+':'−'}${money(t.amount)}</span></button><button class="icon-button" data-delete="transaction" data-index="${t.index}" aria-label="Удалить запись">×</button></div>`}):empty(isSaving?'Пока нет накоплений':isIncome?'Пока нет доходов':'Пока нет расходов',isSaving?'Добавь сумму, которую откладываешь, и выбери дату или повтор.':isIncome?'Добавь поступление и выбери, когда оно повторяется.':'Добавь трату и выбери, когда она повторяется.')}</section>`}
+    function showTransactionDetails(index){const t=data.transactions[index];if(!t)return;const typeLabel=t.type==='income'?'Доход':t.type==='saving'?'Накопление':'Расход',r=t.repeat||{frequency:'none'},schedule=r.frequency==='weekly'?`${repeatDayLabel(r.weekday)}${t.date?' · начиная с '+formatDate(t.date):''}`:r.frequency==='monthly'?`Каждое ${r.monthDay||Number((t.date||'').slice(8,10))}-е число${t.date?' · начиная с '+formatDate(t.date):''}`:`Разово · ${formatDate(t.date)}`,category=t.category||(t.type==='income'?'Доход':t.type==='saving'?'Накопления':'Расход'),amountPrefix=t.type==='expense'?'−':'+';const dialog=$('#transactionDetailDialog');dialog.innerHTML=`<div style="padding:24px;min-width:min(420px,calc(100vw - 40px))"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><div class="eyebrow">${typeLabel}</div><button class="icon-button" type="button" data-close-transaction-details aria-label="Закрыть">×</button></div><h2 style="font-size:22px;margin:14px 0 6px;overflow-wrap:anywhere">${safe(t.title)}</h2><div class="money-amount ${t.type==='expense'?'negative':'positive'}" style="font-size:20px;margin-bottom:20px">${amountPrefix}${money(t.amount)}</div><div style="display:grid;gap:12px;padding:16px;background:#f5f5f2;border-radius:12px"><div><div class="eyebrow">Дата и повтор</div><div style="margin-top:4px">${safe(schedule)}</div></div><div><div class="eyebrow">Категория</div><div style="margin-top:4px">${safe(category)}</div></div></div><div style="display:flex;justify-content:flex-end;gap:8px;margin-top:20px"><button class="button small" type="button" data-edit-transaction="${index}">Редактировать</button></div></div>`;dialog.showModal()}
+    const renderRuzRow=(e,showDate)=>`<div class="list-item ${eventTimePassed(e)?'done':''}"><span class="tiny-icon blue" aria-hidden="true">${icons.schedule}</span><button type="button" class="item-copy event-open" data-ruz-details="${e.ruzIndex}"><span class="item-title">${safe(e.title)}</span><span class="item-meta">${showDate?safe(calendarDateLabel(e.date))+' · ':''}${safe(eventRange(e))} · СПбПУ${e.place?' · '+safe(e.place):''}</span></button></div>`;
+    function calendarDateLabel(date){
+      const weekday=new Intl.DateTimeFormat('ru-RU',{weekday:'long'}).format(new Date(date+'T12:00:00'));
+      return weekday.charAt(0).toLocaleUpperCase('ru')+weekday.slice(1)+' · '+formatDate(date);
+    }
+    function calendarDayHeading(date){
+      const weekday=new Intl.DateTimeFormat('ru-RU',{weekday:'long'}).format(new Date(date+'T12:00:00'));
+      return `<div class="calendar-date-heading"><span class="calendar-weekday">${safe(weekday)}</span><h2><time datetime="${safe(date)}">${safe(formatDate(date))}</time></h2></div>`;
+    }
+
+    const weekSelection={schedule:null,deadlines:null};
+    let deadlineWeekMode='all';
+    let deadlineHistory=false;
+    const selectedDate=kind=>weekSelection[kind]||todayISO();
+    const weekStart=date=>calendarDateAfter(date,-((new Date(date+'T12:00:00Z').getUTCDay()+6)%7));
+    const weekDates=date=>Array.from({length:7},(_,i)=>calendarDateAfter(weekStart(date),i));
+    function eventsOn(date,all=calendarEvents()){
+      return all.filter(e=>e.repeatDays?e.enabled!==false&&date>=(e.startDate||e.date||'0000-00-00')&&e.repeatDays.map(String).includes(String(new Date(date+'T12:00:00Z').getUTCDay())):(e.date||todayISO())===date);
+    }
+    function weekPicker(kind,hasItems){
+      const selected=selectedDate(kind),today=todayISO();
+      const fmt=d=>new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(d+'T12:00:00Z'));
+      const monthDay=d=>new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(d+'T12:00:00Z'));
+      const pane=offset=>{
+        const chosen=calendarDateAfter(selected,offset*7),dates=weekDates(chosen);
+        const range=monthDay(dates[0])+' — '+monthDay(dates[6])+', '+dates[6].slice(0,4);
+        return `<div class="week-pane" ${offset?'aria-hidden="true" inert':''}><div class="week-range"><strong>${safe(range)}</strong></div><div class="week-days">${dates.map((d,i)=>`<button type="button" class="week-day ${d===today?'is-today':''} ${hasItems(d)?'has-items':''}" data-week-date="${d}" aria-pressed="${d===chosen}" aria-label="${safe(fmt(d))}"><span>${weekdayOptions[i][1]}</span><strong>${Number(d.slice(8))}</strong><i class="week-dot" aria-hidden="true"></i></button>`).join('')}</div></div>`;
+      };
+      return `<section class="card week-picker ${kind==='deadlines'?'deadline-week':''}" data-week-picker="${kind}" aria-label="Выбор недели">
+        <div class="week-slider"><div class="week-track">${pane(-1)}${pane(0)}${pane(1)}</div><button class="icon-button week-arrow week-prev" type="button" data-week-shift="-1" aria-label="Предыдущая неделя">‹</button><button class="icon-button week-arrow week-next" type="button" data-week-shift="1" aria-label="Следующая неделя">›</button></div>
+        <div class="week-footer"><button type="button" class="button ghost small" data-week-today>Сегодня</button>${kind==='deadlines'?`<div class="week-mode"><button class="button ghost small" type="button" data-week-mode="day" aria-pressed="${deadlineWeekMode==='day'}">День</button><button class="button ghost small" type="button" data-week-mode="week" aria-pressed="${deadlineWeekMode==='week'}">Неделя</button><button class="button ghost small" type="button" data-week-mode="all" aria-pressed="${deadlineWeekMode==='all'}">Все</button></div>`:''}</div></section>`;
+    }
+    function shiftWeek(kind,delta){if(kind==='deadlines'&&deadlineWeekMode==='all')deadlineWeekMode='week';weekSelection[kind]=calendarDateAfter(selectedDate(kind),delta*7);renderSafe()}
+    document.addEventListener('click',e=>{
+      const picker=e.target.closest('[data-week-picker]');if(!picker)return;
+      const kind=picker.dataset.weekPicker,shift=e.target.closest('[data-week-shift]'),date=e.target.closest('[data-week-date]'),mode=e.target.closest('[data-week-mode]');
+      if(weekAnimating)return;
+      if(shift){const slider=picker.querySelector('.week-slider');settleWeek({kind,track:slider.querySelector('.week-track'),width:slider.clientWidth},Number(shift.dataset.weekShift));return}
+      if(date){weekSelection[kind]=date.dataset.weekDate;if(kind==='deadlines')deadlineWeekMode='day'}
+      else if(e.target.closest('[data-week-today]')){weekSelection[kind]=null;if(kind==='deadlines')deadlineWeekMode='day';}
+      else if(mode)deadlineWeekMode=mode.dataset.weekMode;
+      else return;
+      renderSafe();
+    });
+    let weekTouch=null,weekAnimating=false;
+    const weekTranslate=(track,dx,width)=>{track.style.transform=`translate3d(${-width+dx}px,0,0)`};
+    function settleWeek(start,delta){
+      if(!start.track.isConnected){weekAnimating=false;return;}
+      weekAnimating=true;
+      const track=start.track,width=start.width;
+      const duration=window.matchMedia('(prefers-reduced-motion: reduce)').matches?0:230;
+      track.style.transition=`transform ${duration}ms cubic-bezier(.2,.8,.25,1)`;
+      weekTranslate(track,-delta*width,width);
+      let finished=false;
+      const finish=()=>{if(finished)return;finished=true;weekAnimating=false;if(!track.isConnected||page!==start.kind)return;if(delta)shiftWeek(start.kind,delta);else{track.style.transition='';track.style.transform=''}};
+      track.addEventListener('transitionend',finish,{once:true});setTimeout(finish,duration+60);
+    }
+    document.addEventListener('touchstart',e=>{
+      const slider=e.target.closest('.week-slider');
+      if(!slider||e.touches.length!==1||weekAnimating||e.target.closest('[data-week-shift]'))return;
+      const picker=slider.closest('[data-week-picker]'),track=slider.querySelector('.week-track'),t=e.touches[0];
+      weekTouch={kind:picker.dataset.weekPicker,track,width:slider.clientWidth,x:t.clientX,y:t.clientY,dx:0,since:performance.now(),axis:null};
+    },{passive:true});
+    document.addEventListener('touchmove',e=>{
+      const start=weekTouch;if(!start||e.touches.length!==1||!start.track.isConnected)return;
+      const t=e.touches[0],dx=t.clientX-start.x,dy=t.clientY-start.y;
+      if(!start.axis&&Math.max(Math.abs(dx),Math.abs(dy))>7)start.axis=Math.abs(dx)>Math.abs(dy)*1.2?'x':'y';
+      if(start.axis!=='x')return;
+      if(e.cancelable)e.preventDefault();
+      start.dx=Math.max(-start.width,Math.min(start.width,dx));
+      start.track.style.transition='none';weekTranslate(start.track,start.dx,start.width);
+    },{passive:false});
+    document.addEventListener('touchcancel',()=>{const start=weekTouch;weekTouch=null;if(start?.axis==='x')settleWeek(start,0)},{passive:true});
+    document.addEventListener('touchend',e=>{
+      const start=weekTouch;weekTouch=null;if(!start||start.axis!=='x'||page!==start.kind)return;
+      if(e.cancelable)e.preventDefault();
+      const dx=start.dx,elapsed=performance.now()-start.since;
+      const commit=Math.abs(dx)>start.width*.28||(Math.abs(dx)>40&&elapsed<300);
+      settleWeek(start,commit?(dx<0?1:-1):0);
+    },{passive:false});
+    function schedule(){
+      const today=todayISO(),date=selectedDate('schedule'),all=calendarEvents(),todayEvents=eventsOn(date,all).sort((a,b)=>(a.time||'').localeCompare(b.time||'')),repeat=all.filter(e=>e.repeatDays).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
+      const eventRows=(items,showDate=false)=>`<div class="list">${items.map(e=>e.fromRuz?renderRuzRow(e,showDate):e.repeatDays?`<div class="list-item ${eventTimePassed({...e,repeatDays:null,date})?'done':''}"><span class="tiny-icon orange">${icons.schedule}</span><button type="button" class="item-copy event-open" data-event-details="${e.index}"><span class="item-title">${safe(e.title)}</span><span class="item-meta">${safe(eventRange(e))} · повтор</span></button></div>`:`<div class="list-item ${eventDone(e)?'done':''}"><input class="check" type="checkbox" data-event="${e.index}" ${eventDone(e)?'checked':''} ${eventTimePassed(e)?'disabled':''} aria-label="Отметить ${safe(e.title)}"><button type="button" class="item-copy event-open" data-event-details="${e.index}"><span class="item-title">${safe(e.title)}</span><span class="item-meta">${showDate?safe(calendarDateLabel(e.date))+' · ':''}${safe(eventRange(e))}</span></button><button class="icon-button" data-delete="event" data-index="${e.index}" aria-label="Удалить дело">×</button></div>`).join('')}</div>`;
+      const todayMarkup=`<section class="card schedule-day ${date===today?'today-schedule':''}"><div class="card-head"><div class="today-heading">${calendarDayHeading(date)}${date===today?'<span class="tag today-badge">СЕГОДНЯ</span>':''}</div><span class="eyebrow">${todayEvents.length} ${countLabel(todayEvents.length,'дело','дела','дел')}</span></div>${todayEvents.length?eventRows(todayEvents):empty(date===today?'Сегодня у вас нет дел':'В этот день нет дел','')}</section>`;
+      const repeatMarkup=repeat.length?`<section class="card schedule-day"><div class="card-head"><h2>Повторяются</h2><span class="eyebrow">${repeat.length} ${countLabel(repeat.length,'напоминание','напоминания','напоминаний')}</span></div><div class="list">${repeat.map(e=>`<div class="list-item ${eventTimePassed(e)?'done':''}"><button type="button" class="alarm-toggle ${e.enabled===false?'off':''}" data-toggle-event="${e.index}" aria-pressed="${e.enabled!==false}" aria-label="${e.enabled===false?'Включить':'Выключить'} ${safe(e.title)}">${e.enabled===false?'○':'●'}</button><button type="button" class="item-copy event-open" data-event-details="${e.index}"><span class="item-title">${safe(e.title)}</span><span class="item-meta">${safe(eventRange(e))} · ${e.repeatDays.map(Number).sort((a,b)=>((a+6)%7)-((b+6)%7)).map(d=>['Вс','Пн','Вт','Ср','Чт','Пт','Сб'][d]).join(', ')}${e.startDate?' · с '+safe(formatDate(e.startDate)):''}</span></button><span class="tag">${e.enabled===false?'выкл.':'вкл.'}</span><button class="icon-button" data-delete="event" data-index="${e.index}" aria-label="Удалить напоминание">×</button></div>`).join('')}</div></section>`:'';
+      return `<div class="entry-head schedule-heading"><div class="eyebrow">планируй разово или по повторам</div><div class="schedule-title-row"><h1>Календарь</h1><div class="schedule-tools"><button class="calendar-tool " type="button" data-import-ics aria-label="Импорт календаря" title="Импорт календаря"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg></button><button class="calendar-tool " type="button" data-export-ics aria-label="Экспорт календаря" title="Экспорт календаря"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 15v5h16v-5"/></svg></button><button class="calendar-tool calendar-tool-add" type="button" data-action="event-form" aria-label="Добавить дело" title="Добавить дело"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><input id="icsFile" type="file" accept=".ics,text/calendar" hidden></div></div><p class="page-sub">Выбирай день и планируй свою неделю.</p></div>${weekPicker('schedule',d=>eventsOn(d,all).length)}${todayMarkup}${repeatMarkup}`;
+    }
+    document.addEventListener('click',event=>{
+      const control=event.target.closest('[data-ruz-details]');
+      if(!control)return;
+      const lesson=ruzLessons[Number(control.dataset.ruzDetails)];
+      if(!lesson)return;
+      const dialog=$('#transactionDetailDialog');
+      const notes=[lesson.type,lesson.place,lesson.group].filter(value=>typeof value==='string'&&value).map(value=>`<p>${safe(value)}</p>`).join('');
+      dialog.innerHTML=`<div class="event-details"><div class="card-head"><span class="eyebrow">Расписание СПбПУ</span><button class="icon-button" type="button" data-close-transaction-details aria-label="Закрыть">×</button></div><h2>${safe(lesson.title)}</h2><p><strong>${safe(eventRange(lesson))} (МСК)</strong><br>${safe(formatDate(lesson.date))}</p>${notes}</div>`;
+      dialog.showModal();
+    });
+    function dreams(){return `<div class="entry-head"><div><div class="eyebrow">мечты и желания</div><h1>Мечты</h1><p class="page-sub">Записывай то, чего хочется.</p></div><button class="button" data-action="dream-form">+ Записать мечту</button></div>${data.dreams.length?`<div class="grid section-grid">${data.dreams.map((d,i)=>`<section class="card dream-card personal-card">${personalOpen('dream',i,d.title)}<div class="dream-mark tiny-icon purple" aria-hidden="true">${icons.dreams}</div><div class="item-title">${safe(d.title)}</div><div class="item-meta">${safe(d.note||'У этой мечты ещё нет плана — и это нормально.')}</div><div style="margin-top:16px;display:flex;justify-content:space-between;align-items:center"><span class="tag">${safe(d.when||'когда-нибудь')}</span><button class="icon-button" data-delete="dream" data-index="${i}" aria-label="Удалить мечту">×</button></div></section>`).join('')}</div>`:`<section class="card"><div class="dream-mark tiny-icon purple dream-mark-large" aria-hidden="true">${icons.dreams}</div><h2 style="font-size:20px;letter-spacing:-.8px;margin:0 0 7px">А если всё получится?</h2><div style="color:var(--muted);font-size:12px;line-height:1.6;max-width:400px">Сюда можно записать любое желание — поездку, навык, смелый проект или просто больше времени для себя.</div><button class="button" style="margin-top:20px" data-action="dream-form">Записать первую мечту</button></section>`}`}
+    function goals(){return `<div class="entry-head"><div><div class="eyebrow">ясный ориентир</div><h1>Цели</h1><p class="page-sub">Запиши цель и отмечай выполненные шаги.</p></div><button class="button" data-action="goal-form">+ Новая цель</button></div>${data.goals.length?`<div class="grid section-grid">${data.goals.map((g,i)=>`<section class="card personal-card">${personalOpen('goal',i,g.title)}<div class="card-head"><span class="tiny-icon rose">${icons.goals}</span><button class="icon-button" data-delete="goal" data-index="${i}" aria-label="Удалить цель">×</button></div><div style="font-weight:700;margin-top:17px">${safe(g.title)}</div><div class="item-meta" style="margin-top:6px">${!g.target?'Добавь шаги':g.target-g.progress>0?`Ещё ${g.target-g.progress} ${g.target-g.progress===1?'шаг':'шага'} до результата`:'Цель достигнута — классно!'}</div><div class="goal-progress" style="height:7px;margin-top:14px"><span style="width:${Math.min(100,Math.round(g.progress/Math.max(1,g.target)*100))}%"></span></div><div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px"><span class="item-meta">${g.progress} из ${g.target} шагов</span>${goalChecklist(g)?'':`<div class="goal-controls"><button class="icon-button" data-goal="${i}" data-delta="-1" aria-label="Уменьшить прогресс">−</button><button class="icon-button" data-goal="${i}" data-delta="1" aria-label="Добавить шаг">+</button></div>`}</div><button class="button ghost small" style="margin-top:14px" data-ai-goal="${i}">Разобрать с ChatGPT</button></section>`).join('')}</div>`:`<section class="card"><div class="eyebrow">одна цель за раз</div><h2 style="font-size:21px;letter-spacing:-1px;margin:13px 0 7px">Тебе не нужен идеальный план.</h2><div style="color:var(--muted);font-size:12px;line-height:1.6;max-width:420px">Выбери то, что важно сейчас. Определи несколько шагов — и отмечай каждый по пути.</div><button class="button" style="margin-top:20px" data-action="goal-form">Добавить цель</button></section>`}`}
+    async function askChatGPTAboutGoal(index){const g=data.goals[index];if(!g)return;const promptText=`Помоги мне продвинуться к цели.
+
+Моя цель: ${g.title}
+Текущий прогресс: ${g.progress} из ${g.target} шагов.
+
+Предложи конкретный следующий шаг и простой план из небольших действий. Учитывай, что план должен быть реалистичным; если не хватает информации, сначала задай один уточняющий вопрос.`;window.open('https://chatgpt.com/','_blank','noopener,noreferrer');try{await navigator.clipboard.writeText(promptText);const toast=document.getElementById('cloudToast');toast.textContent='Запрос скопирован. Вставь его в открывшийся ChatGPT. Данные сами не отправляются.';toast.hidden=false;setTimeout(()=>toast.hidden=true,6000)}catch{window.prompt('Скопируй запрос и вставь его в ChatGPT:',promptText)}}
+    function form(kind,editIndex=null){let cfg;if(kind==='note'){cfg={title:'Новая заметка',fields:`<label class="field">Название заметки<input name="title" maxlength="120" required></label><label class="field">Заметка<textarea class="note-input" name="note" rows="5" maxlength="4000" required></textarea></label>`}}else if(kind==='income'||kind==='expense'||kind==='saving'){const isIncome=kind==='income',isSaving=kind==='saving';cfg={title:isSaving?'Новое накопление':isIncome?'Новый доход':'Новый расход',fields:`<label class="field">${isIncome?'Источник дохода':isSaving?'На что откладываешь?':'На что потратишь?'}<input name="title" placeholder="${isIncome?'Например, стипендия':isSaving?'Например, на поездку':'Например, продукты'}" required></label><label class="field">Сумма, ₽<input name="amount" type="number" min="0.01" step="0.01" placeholder="0" required></label><label class="field">Повтор<select name="frequency" data-frequency><option value="none">Разово</option><option value="weekly">Каждую неделю</option><option value="monthly">Каждый месяц</option></select></label><label class="field" data-date-field><span data-date-label>Дата</span><input name="date" type="date" value="${todayISO()}" required></label><label class="field repeat-weekly" hidden>День недели<select name="weekday">${weekdayOptions.map(([v])=>`<option value="${v}" ${v==='0'?'selected':''}>${repeatDayLabel(v)}</option>`).join('')}</select></label><label class="field repeat-monthly" hidden>Число месяца<input name="monthDay" type="number" min="1" max="31" value="10"><small>Например, 10 — ${isIncome?'выплата':isSaving?'пополнение':'списание'} каждого месяца.</small></label><details class="optional-fields"><summary>Категория</summary><label class="field">Категория <small>Необязательно</small><input name="category" placeholder="${isIncome?'Например, стипендия':isSaving?'Например, отпуск':'Например, продукты'}"></label></details>`}}else if(kind==='event'){cfg={title:'Новое дело',fields:`<label class="field">Что нужно сделать?<input name="title" placeholder="Например, пара или встреча" required></label><div class="segment" style="margin:0 0 4px" role="group" aria-label="Тип расписания"><button type="button" class="segment-button active" data-schedule-mode="once">Разово</button><button type="button" class="segment-button" data-schedule-mode="repeat">Повторять</button></div><div data-event-once class="field date-field-group"><span>На какие дни?</span><div id="eventDates" class="date-inputs"><input name="eventDate" type="date" value="${todayISO()}" required aria-label="Дата дела"></div><button class="button ghost small" type="button" data-add-date>+ Ещё день</button></div><fieldset data-event-repeat class="field" hidden style="border:0;padding:0;margin:0"><legend>Повторять по дням</legend><div class="weekday-picks">${weekdayOptions.map(([v,l])=>`<label><input type="checkbox" name="repeatDay" value="${v}" disabled>${l}</label>`).join('')}</div><small>Можно выбрать несколько дней недели.</small><div class="repeat-error" hidden>Выбери хотя бы один день.</div><label class="field">Начать с<input name="repeatStart" type="date" value="${todayISO()}" disabled required></label></fieldset><label class="field">Начало<input name="time" type="time"></label><label class="field">Окончание <small>Необязательно</small><input name="endTime" type="time"></label><label class="field">Заметка <small>Необязательно</small><textarea name="note" rows="4" placeholder="Подробности события"></textarea></label>`}}else if(kind==='deadline'){const record=Number.isInteger(editIndex)?data.deadlines[editIndex]:null;cfg={title:record?'Редактировать дедлайн':'Новый дедлайн',fields:`<label class="field">Задача<input name="title" value="${safe(record?.title||'')}" required></label><label class="field">Предмет <small>Необязательно</small><input name="subject" maxlength="240" value="${safe(record?.subject||'')}"></label><label class="field">Дата сдачи<input name="date" type="date" value="${safe(record?.date||todayISO())}" required></label><label class="field">Время <small>Необязательно</small><input name="time" type="time" value="${safe(record?.time||'')}"></label><label class="field">Дата открытия <small>Необязательно</small><input type="date" name="openDate" value="${safe(record?.openDate||'')}"></label><label class="field">Время открытия <small>Необязательно</small><input type="time" name="openTime" value="${safe(record?.openTime||'')}"></label><label class="field">Заметка <small>Необязательно</small><textarea name="note" rows="4">${safe(record?.note||'')}</textarea></label>`}}else if(kind==='dream'){cfg={title:'Новая мечта',fields:`<label class="field">О чём мечтаешь?<input name="title" placeholder="Поездка, навык, проект…" required></label><label class="field">Почему это важно?<small>Необязательно</small><input name="note" placeholder="Короткая заметка"></label><label class="field">Когда-нибудь, этим летом…<small>Необязательно</small><input name="when" placeholder="Когда хотелось бы"></label>`}}else{cfg={title:'Новая цель',fields:`<label class="field">Чего хочешь достичь?<input name="title" placeholder="Например, выучить тему" required></label><div class="field"><span>Шаги</span><div id="goalStepFields" class="goal-step-fields"></div><button class="button ghost small" type="button" data-add-goal-step>+ Добавить шаг</button></div>`}}$('#modalFields').innerHTML=cfg.fields;const formEl=$('#modal form');formEl.dataset.kind=(kind==='income'||kind==='expense'||kind==='saving')?'finance':kind;formEl.dataset.financeType=kind;const editingEvent=kind==='event'&&Number.isInteger(editIndex)?data.events[editIndex]:null;delete formEl.dataset.eventEditIndex;const existing=formEl.dataset.kind==='finance'&&Number.isInteger(editIndex)?data.transactions[editIndex]:null;if(existing){formEl.dataset.editIndex=String(editIndex);const set=(name,value)=>{const input=formEl.querySelector(`[name="${name}"]`);if(input)input.value=value??''};set('title',existing.title);set('amount',existing.amount);set('date',existing.date||todayISO());set('frequency',existing.repeat?.frequency||'none');set('weekday',existing.repeat?.weekday??0);set('monthDay',existing.repeat?.monthDay??(Number((existing.date||'').slice(8,10))||10));set('category',existing.category||'');const optional=formEl.querySelector('.optional-fields');if(optional&&existing.category)optional.open=true}else{delete formEl.dataset.editIndex}$('#modalTitle').textContent=existing?`Редактировать ${kind==='income'?'доход':kind==='saving'?'накопление':'расход'}`:cfg.title;delete formEl.dataset.personalEditIndex;delete formEl.dataset.deadlineEditIndex;if(kind==='deadline'&&Number.isInteger(editIndex))formEl.dataset.deadlineEditIndex=String(editIndex);
+    noteBeingEdited=kind==='note'&&Number.isInteger(editIndex)?data.notes[editIndex]??null:null;
+    $('#cancelModal').hidden=Boolean(noteBeingEdited);
+    $('#deleteNote').hidden=!noteBeingEdited;
+    noteDeleteArmed=false;
+    $('#deleteNote span').textContent='Удалить заметку';
+    if(noteBeingEdited){
+      $('#modalTitle').textContent='Редактировать заметку';
+      formEl.elements.namedItem('title').value=noteBeingEdited.title;
+      formEl.elements.namedItem('note').value=noteBeingEdited.text;
+    }
+    if(kind==='goal'||kind==='dream'){
+      const record=Number.isInteger(editIndex)?data[kind==='goal'?'goals':'dreams'][editIndex]:null;
+      if(record){
+        formEl.dataset.personalEditIndex=String(editIndex);
+        $('#modalTitle').textContent=kind==='goal'?'Редактировать цель':'Редактировать мечту';
+        formEl.elements.namedItem('title').value=record.title;
+        if(kind==='dream'){
+          formEl.elements.namedItem('note').value=record.note||'';
+          formEl.elements.namedItem('when').value=record.when||'';
+        }
+      }
+      if(kind==='goal')for(const step of (record?.steps||[]))addGoalStep(step,false);
+    }
+    if(kind==='event'){formEl.dataset.scheduleMode='once';setScheduleMode('once');if(editingEvent){
+      formEl.dataset.eventEditIndex=String(editIndex);
+      $('#modalTitle').textContent='Редактировать событие';
+      formEl.querySelector('[data-add-date]').hidden=true;
+      for(const [name,value] of Object.entries({title:editingEvent.title,eventDate:editingEvent.date||todayISO(),repeatStart:editingEvent.startDate||todayISO(),time:editingEvent.time,endTime:editingEvent.endTime,note:editingEvent.note})){
+        formEl.elements.namedItem(name).value=value||'';
+      }
+      if(editingEvent.repeatDays){
+        setScheduleMode('repeat');
+        for(const box of formEl.querySelectorAll('[name="repeatDay"]'))box.checked=editingEvent.repeatDays.map(String).includes(box.value);
+      }
+    }}if(kind==='income'||kind==='expense'||kind==='saving')setFinanceFrequency(formEl.querySelector('[data-frequency]').value);$('#modal').showModal();$('#modal form [name="title"]').focus()}
+    function setScheduleMode(mode){const formEl=$('#modal form'),once=formEl.querySelector('[data-event-once]'),repeat=formEl.querySelector('[data-event-repeat]');if(!once||!repeat)return;formEl.dataset.scheduleMode=mode;once.hidden=mode!=='once';repeat.hidden=mode!=='repeat';once.querySelectorAll('input').forEach(x=>x.disabled=mode!=='once');repeat.querySelectorAll('input').forEach(x=>x.disabled=mode!=='repeat');const start=repeat.querySelector('[name=repeatStart]');if(start)start.disabled=mode!=='repeat';formEl.querySelectorAll('[data-schedule-mode]').forEach(b=>b.classList.toggle('active',b.dataset.scheduleMode===mode))}
+    function setFinanceFrequency(value){const formEl=$('#modal form'),weekly=formEl.querySelector('.repeat-weekly'),monthly=formEl.querySelector('.repeat-monthly');if(!weekly||!monthly)return;weekly.hidden=value!=='weekly';monthly.hidden=value!=='monthly';weekly.querySelector('select').disabled=value!=='weekly';monthly.querySelector('input').disabled=value!=='monthly';const label=formEl.querySelector('[data-date-label]');if(label)label.textContent=value==='none'?'Дата':'Начать с даты'}
+    function account(){const email=$('#accountEmail').textContent.trim()||'—';const initial=(email[0]||'A').toUpperCase();return `<div class="entry-head"><div><div class="eyebrow">профиль</div><h1>Личный аккаунт</h1></div></div><section class="card" style="max-width:620px"><div style="display:flex;align-items:center;gap:14px"><div class="avatar" style="width:48px;height:48px;font-size:16px">${safe(initial)}</div><div><div style="font-weight:700;word-break:break-word">${safe(email)}</div><div class="item-meta" style="margin-top:5px">Email подтверждён</div></div></div><p class="item-meta" style="margin:20px 0 16px;line-height:1.6">Ваши цели сохраняются в этом аккаунте.</p><button class="button ghost small" type="button" data-account-logout>Выйти из аккаунта</button><p id="offlineReady" class="item-meta" role="status" hidden></p></section>${polytechPanel()}${pushPanel()}`}
+    function pushPanel(){
+      if(!window.absurdPush||offlineMode())return '';
+      return '<section class="card notification-settings"><div><strong>Пуш-уведомления</strong><p class="page-sub">О дедлайнах PolytexBot за сутки до срока.</p><p data-push-status class="item-meta" role="status"></p></div><button class="button small" type="button" data-push-toggle disabled>Включить уведомления</button></section>';
+    }
+    function notifications(){
+      const settings=pushPanel()||'<section class="card"><p class="page-sub">Подключись к интернету, чтобы изменить настройки уведомлений.</p></section>';
+      return `<div class="entry-head"><h1>Уведомления</h1></div>${settings}<section class="card notification-history"><div class="card-head"><h2 class="card-title">История на этом устройстве</h2></div><div id="pushHistory" aria-live="polite"><p class="page-sub">Загружаем историю…</p></div></section>`;
+    }
+    async function updatePushHistory(){
+      const target=$('#pushHistory');
+      if(!target)return;
+      const uid=window.absurdState?.accountUid?.();
+      try{
+        let rows=[];
+        if(uid&&'caches' in window){
+          const cache=await caches.open('absurd-push-history:'+uid);
+          const keys=await cache.keys();
+          rows=(await Promise.all(keys.map(async key=>{
+            try{return await (await cache.match(key))?.json()}catch{return null}
+          }))).filter(row=>typeof row?.body==='string'&&Number.isFinite(row.receivedAt));
+        }
+        if(!target.isConnected||uid!==window.absurdState?.accountUid?.())return;
+        const format=new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short'});
+        target.innerHTML=rows.length
+          ? `<div class="list">${rows.sort((a,b)=>b.receivedAt-a.receivedAt).map(row=>`<a class="list-item" href="#deadlines" data-go="deadlines"><span class="tiny-icon orange" aria-hidden="true">${icons.deadlines}</span><span class="item-copy"><span class="item-title">Дедлайны Absurd</span><span class="item-meta">${safe(row.body)}</span></span><time class="notification-time" datetime="${new Date(row.receivedAt).toISOString()}">${format.format(row.receivedAt)}</time></a>`).join('')}</div>`
+          : empty('Уведомлений пока нет','Здесь появятся напоминания, которые придут на это устройство.');
+      }catch{if(target.isConnected)target.textContent='Не удалось загрузить историю уведомлений.'}
+    }
+    async function updatePushPanel(){
+      const button=$('[data-push-toggle]'),label=$('[data-push-status]');
+      if(!button||!label)return;
+      try{
+        const state=await window.absurdPush.status();
+        button.disabled=state!=='on'&&state!=='off';
+        button.dataset.pushToggle=state==='on'?'off':'on';
+        button.textContent=state==='on'?'Выключить уведомления':'Включить уведомления';
+        label.textContent={unsupported:'На iPhone и iPad добавь Absurd на экран «Домой» и открой его оттуда.',denied:'Уведомления заблокированы в настройках устройства.',loading:'Подготавливаем уведомления…',on:'Включены на этом устройстве',off:''}[state];
+      }catch{label.textContent='Не удалось проверить настройки уведомлений.'}
+    }
+    document.addEventListener('click',async event=>{
+      const button=event.target.closest('[data-push-toggle]');
+      if(!button||button.disabled||offlineMode())return;
+      button.disabled=true;
+      try{
+        await window.absurdPush[button.dataset.pushToggle==='off'?'disable':'enable']();
+        await updatePushPanel();
+      }catch(error){
+        button.disabled=false;
+        const label=$('[data-push-status]');
+        if(label)label.textContent=error.message||'Не удалось изменить настройки уведомлений.';
+      }
+    });
+    function render(){const titles={home:'Обзор',finance:'Финансы',schedule:'Календарь',dreams:'Мечты',goals:'Цели',deadlines:'Дедлайны',account:'Личный аккаунт'};$('#crumb').textContent=labels[page];$('#content').innerHTML=({home,finance,schedule,dreams,goals,deadlines,grades,account,notifications}[page])();document.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('active',(page==='grades'?'deadlines':page)===b.dataset.page));}
+    function navigate(p){if(!labels[p])return;page=p;history.replaceState(null,'','#'+p);renderSafe();window.scrollTo({top:0,behavior:'smooth'})}
+    document.addEventListener('click',event=>{
+      const card=event.target.closest('[data-note-edit]');
+      if(!card)return;
+      const index=Number(card.dataset.noteEdit);
+      if(data.notes[index])form('note',index);
+    });
+    function bind(){document.addEventListener('click',e=>{if(e.target.closest('[data-account-logout]')){window.absurdAuth?.signOut();return}const go=e.target.closest('[data-go]');if(go){e.preventDefault();navigate(go.dataset.go);return}const deadlineTab=e.target.closest('[data-deadline-tab]');if(deadlineTab){deadlineHistory=deadlineTab.dataset.deadlineTab==='history';renderSafe();return}const financeTab=e.target.closest('[data-finance-tab]');if(financeTab){financeType=financeTab.dataset.financeTab;render();return}const mode=e.target.closest('[data-schedule-mode]');if(mode){setScheduleMode(mode.dataset.scheduleMode);return}if(e.target.closest('[data-import-ics]')){$('#icsFile').click();return}if(e.target.closest('[data-export-ics]')){exportIcs();return}const personal=e.target.closest('[data-personal-details]');if(personal){showPersonalDetails(personal.dataset.personalDetails,Number(personal.dataset.index));return}const editPersonal=e.target.closest('[data-edit-personal]');if(editPersonal){$('#transactionDetailDialog').close();form(editPersonal.dataset.editPersonal,Number(editPersonal.dataset.index));return}if(e.target.closest('[data-add-goal-step]')){addGoalStep();return}const removeStep=e.target.closest('[data-remove-goal-step]');if(removeStep){removeStep.closest('.goal-step-field').remove();return}const deadline=e.target.closest('[data-edit-deadline]');if(deadline){form('deadline',Number(deadline.dataset.editDeadline));return}if(e.target.closest('[data-import-deadlines]')){$('#deadlineIcsFile').click();return}const editEvent=e.target.closest('[data-edit-event]');if(editEvent){$('#transactionDetailDialog').close();form('event',Number(editEvent.dataset.editEvent));return}const eventDetails=e.target.closest('[data-event-details]')||(!e.target.closest('button,input')&&e.target.closest('.list-item')?.querySelector('[data-event-details]'));if(eventDetails){showEventDetails(Number(eventDetails.dataset.eventDetails));return}const editTransaction=e.target.closest('[data-edit-transaction]');if(editTransaction){const index=Number(editTransaction.dataset.editTransaction),record=data.transactions[index];$('#transactionDetailDialog').close();if(record)form(record.type,index);return}if(e.target.closest('[data-close-transaction-details]')){$('#transactionDetailDialog').close();return}const transactionDetails=e.target.closest('[data-transaction-details]');if(transactionDetails){showTransactionDetails(Number(transactionDetails.dataset.transactionDetails));return}const addDate=e.target.closest('[data-add-date]');if(addDate){const input=document.createElement('input');input.type='date';input.name='eventDate';input.value=todayISO();input.required=true;input.setAttribute('aria-label','Дополнительная дата дела');$('#eventDates').append(input);return}const toggle=e.target.closest('[data-toggle-event]');if(toggle){const event=data.events[Number(toggle.dataset.toggleEvent)];event.enabled=event.enabled===false;save();return}const nav=e.target.closest('[data-page]');if(nav){navigate(nav.dataset.page);return}const act=e.target.closest('[data-action]');if(act){form(act.dataset.action.replace('-form',''));return}const del=e.target.closest('[data-delete]');if(del){data[{transaction:'transactions',event:'events',dream:'dreams',goal:'goals',deadline:'deadlines'}[del.dataset.delete]].splice(Number(del.dataset.index),1);save();return}const aiGoal=e.target.closest('[data-ai-goal]');if(aiGoal){askChatGPTAboutGoal(Number(aiGoal.dataset.aiGoal));return}const goal=e.target.closest('[data-goal]');if(goal){const g=data.goals[Number(goal.dataset.goal)];g.progress=Math.max(0,Math.min(g.target,g.progress+Number(goal.dataset.delta)));save()}});document.addEventListener('change',e=>{if(e.target.matches('#deadlineIcsFile')){const file=e.target.files?.[0];e.target.value='';importDeadlines(file).catch(error=>alert('Не удалось импортировать дедлайны: '+error.message));return}if(e.target.matches('[data-deadline-check]')){const deadline=data.deadlines[Number(e.target.dataset.deadlineCheck)];if(deadline){deadline.done=e.target.checked;save()}return}if(e.target.matches('[data-goal-step]')){const goal=data.goals[Number(e.target.dataset.index)],step=goal?.steps?.[Number(e.target.dataset.goalStep)];if(step){step.done=e.target.checked;goal.progress=goal.steps.filter(item=>item.done).length;$('#transactionDetailDialog [data-goal-progress]').textContent=goal.progress+' из '+goal.target+' шагов';save()}return}if(e.target.matches('#icsFile')){importIcs(e.target.files?.[0]).catch(err=>alert('Не удалось прочитать файл календаря: '+err.message));e.target.value=''}if(e.target.matches('[data-event]')){data.events[Number(e.target.dataset.event)].done=e.target.checked;save()}if(e.target.matches('[data-frequency]'))setFinanceFrequency(e.target.value)});$('#modal form').addEventListener('submit',e=>{e.preventDefault();const formEl=e.currentTarget,f=new FormData(formEl),v=Object.fromEntries(f.entries());if(formEl.dataset.kind==='finance'){const type=formEl.dataset.financeType,updated={type,title:v.title.trim(),amount:Number(v.amount),category:v.category.trim()||(type==='income'?'Доход':type==='saving'?'Накопления':'Расход'),date:v.date,repeat:{frequency:v.frequency||'none',weekday:Number(v.weekday||0),monthDay:Number(v.monthDay||10)}},editIndex=Number(formEl.dataset.editIndex);if(formEl.dataset.editIndex!==undefined&&Number.isInteger(editIndex)&&data.transactions[editIndex])data.transactions[editIndex]={...data.transactions[editIndex],...updated};else data.transactions.push(updated)}if(formEl.dataset.kind==='event'){
+      const editing=formEl.dataset.eventEditIndex!==undefined;
+      const index=Number(formEl.dataset.eventEditIndex);
+      const previous=editing?data.events[index]:null;
+      const time=v.time||'',endTime=v.endTime||'';
+      if(endTime&&!time){alert('Укажи время начала.');return}
+      const endDayOffset=endTime?(previous?.endTime===endTime&&previous?.time===time?(previous.endDayOffset||0):Number(endTime<time)):0;
+      const updated={title:v.title.trim(),time,endTime,endDayOffset,note:v.note||'',done:previous?.done||false};
+      if(previous?.icalUID)updated.icalUID=previous.icalUID;
+      if(formEl.dataset.scheduleMode==='repeat'){
+        const days=f.getAll('repeatDay');
+        if(!days.length){formEl.querySelector('.repeat-error').hidden=false;return}
+        const event={...updated,repeatDays:days,startDate:v.repeatStart||todayISO(),enabled:previous?.enabled!==false};
+        if(editing)data.events[index]=event;else data.events.push(event);
+      }else{
+        const dates=[...new Set(f.getAll('eventDate').filter(Boolean))];
+        if(editing)data.events[index]={...updated,date:dates[0]};
+        else for(const date of dates)data.events.push({...updated,date});
+      }
+    }if(formEl.dataset.kind==='deadline'){
+      const index=Number(formEl.dataset.deadlineEditIndex);
+      const previous=data.deadlines[index];
+      const deadline={...previous,title:v.title.trim(),subject:v.subject.trim(),date:v.date,time:v.time||'',
+        openDate:v.openDate||'',openTime:v.openDate?v.openTime:'',note:v.note||'',done:Boolean(previous?.done)};
+      if(previous)data.deadlines[index]=deadline;else data.deadlines.push(deadline);
+    }if(formEl.dataset.kind==='note'){
+      const title=v.title.trim(),text=v.note.trim();
+      if(!cloudReady||!title||!text){
+        alert(cloudReady?'Заполни название и текст заметки.':'Дождись загрузки аккаунта.');
+        return;
+      }
+      if(noteBeingEdited){
+        const index=data.notes.indexOf(noteBeingEdited);
+        if(index<0){
+          alert('Заметка обновилась. Открой её заново, чтобы сохранить изменения.');
+          return;
+        }
+        data.notes[index]={...noteBeingEdited,title,text};
+      }else{
+        data.notes.push({title,text});
+        requestAnimationFrame(()=>$('#newestNote')?.scrollIntoView({block:'nearest'}));
+      }
+    }if(formEl.dataset.kind==='dream'){
+      const dream={title:v.title.trim(),note:v.note||'',when:v.when||'когда-нибудь'};
+      if(formEl.dataset.personalEditIndex===undefined)data.dreams.push(dream);
+      else data.dreams[Number(formEl.dataset.personalEditIndex)]=dream;
+    }if(formEl.dataset.kind==='goal'){
+      const index=Number(formEl.dataset.personalEditIndex),previous=data.goals[index];
+      const steps=[...formEl.querySelectorAll('.goal-step-field')].map(row=>({title:row.querySelector('input').value.trim(),done:row.dataset.done==='true'}));
+      if(steps.some(step=>!step.title)){alert('Укажи название каждого шага.');return}
+      const goal={...previous,title:v.title.trim()};
+      if(steps.length||!previous||goalChecklist(previous)){
+        goal.steps=steps;
+        goal.target=steps.length;
+        goal.progress=steps.filter(step=>step.done).length;
+      }
+      if(previous)data.goals[index]=goal;else data.goals.push(goal);
+    }$('#modal').close();formEl.reset();save()});}
+    const dialog=document.createElement('dialog');dialog.id='modal';dialog.style.cssText='border:1px solid #e2e3dd;border-radius:18px;padding:0;width:min(460px,calc(100% - 30px));box-shadow:0 25px 100px #1718162b;color:#171816';dialog.innerHTML=`<form method="dialog" data-kind="" style="padding:23px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px"><strong id="modalTitle" style="font-size:17px;letter-spacing:-.5px"></strong><button type="button" id="closeModal" aria-label="Закрыть" class="icon-button">×</button></div><div id="modalFields" class="form-row" style="flex-wrap:wrap"></div><div style="display:flex;justify-content:flex-end;gap:8px;margin-top:19px"><button type="button" class="button ghost small" id="cancelModal">Отмена</button><button type="button" class="button ghost small note-delete" id="deleteNote" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg><span>Удалить заметку</span></button><button class="button small" type="submit">Сохранить</button></div></form>`;document.body.append(dialog);const transactionDetailDialog=document.createElement('dialog');transactionDetailDialog.id='transactionDetailDialog';transactionDetailDialog.style.cssText='border:1px solid #e2e3dd;border-radius:18px;padding:0;width:min(460px,calc(100% - 30px));box-shadow:0 25px 100px #1718162b;color:#171816';document.body.append(transactionDetailDialog);dialog.querySelector('#closeModal').onclick=()=>dialog.close();dialog.querySelector('#cancelModal').onclick=()=>dialog.close();
+    dialog.querySelector('#deleteNote').onclick=()=>{
+      if(!cloudReady||!noteBeingEdited)return;
+      const index=data.notes.indexOf(noteBeingEdited);
+      if(index<0){
+        alert('Заметка обновилась. Открой её заново, чтобы удалить.');
+        return;
+      }
+      if(!noteDeleteArmed){
+        noteDeleteArmed=true;
+        $('#deleteNote span').textContent='Подтвердить удаление';
+        return;
+      }
+      data.notes.splice(index,1);
+      noteBeingEdited=null;
+      dialog.close();
+      save();
+    };
+    const navGlassColors={home:'#d6fa58',finance:'#d9d0ff',schedule:'#d6fa58',dreams:'#c7e6ff',goals:'#f3c3d4',deadlines:'#ffd5bb'};
+    let glassDrag=null,glassSuppressUntil=0;
+    function glassPosition(nav,button,x=null,stretch=1){
+      const capsule=nav.querySelector('.nav-glass-capsule');if(!capsule)return;capsule.hidden=!button;if(!button)return;
+      const bounds=nav.getBoundingClientRect(),rect=button.getBoundingClientRect();
+      const width=rect.width;if(!width)return;
+      const buttons=[...nav.querySelectorAll('button[data-page]')],first=buttons[0].getBoundingClientRect(),last=buttons.at(-1).getBoundingClientRect();
+      const center=x===null?rect.left+width/2:Math.max(first.left+width/2,Math.min(last.right-width/2,x));
+      capsule.style.width=width+'px';capsule.style.transform='translate3d('+(center-bounds.left-nav.clientLeft-width/2)+'px,0,0)';
+      capsule.style.setProperty('--glass-color',navGlassColors[button.dataset.page]||'#d6fa58');
+      capsule.style.setProperty('--lens-stretch',String(stretch));
+      for(const b of buttons){
+        const box=b.getBoundingClientRect(),distance=Math.abs(center-box.left-box.width/2);
+        const intensity=x===null?0:Math.max(0,1-distance/(width*.9));
+        b.style.setProperty('--lens-scale',String(1+intensity*.18));
+        b.style.setProperty('--lens-lift',(-intensity*2)+'px');
+        b.classList.toggle('lens-hover',x!==null&&b===button);
+      }
+    }
+    function initNav(){
+      const nav=$('#mobileNav'),source=[...document.querySelectorAll('#sideNav [data-page]')];
+      if(!nav.querySelector('.nav-glass-capsule')){
+        nav.innerHTML='<span class="nav-glass-capsule" aria-hidden="true"></span>'+source.map(b=>`<button data-page="${b.dataset.page}"><span class="nav-icon">${icons[b.dataset.page]}</span><span class="nav-caption">${b.textContent.trim()}</span></button>`).join('');
+      }
+      const active=page==='grades'?'deadlines':page;
+      nav.querySelectorAll('button[data-page]').forEach(b=>{b.classList.toggle('active',b.dataset.page===active);if(b.dataset.page===active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
+      if(!glassDrag)glassPosition(nav,nav.querySelector('button.active'));
+    }
+    function bindGlassNav(){
+      const nav=$('#mobileNav');
+      const nearest=x=>[...nav.querySelectorAll('button[data-page]')].reduce((best,b)=>{const r=b.getBoundingClientRect(),dist=Math.abs(x-r.left-r.width/2);return !best||dist<best.dist?{b,dist}:best},null)?.b;
+      nav.addEventListener('pointerdown',e=>{
+        if(e.pointerType!=='touch'&&e.pointerType!=='pen'||!e.isPrimary||!e.target.closest('button[data-page]'))return;
+        glassDrag={id:e.pointerId,startX:e.clientX,startY:e.clientY,lastX:e.clientX,lastTime:performance.now(),moved:false};
+        nav.classList.add('glass-pressed');
+        glassPosition(nav,nearest(e.clientX),e.clientX);
+      });
+      nav.addEventListener('pointermove',e=>{
+        const d=glassDrag;if(!d||e.pointerId!==d.id)return;
+        if(!d.moved&&Math.abs(e.clientX-d.startX)<6)return;
+        if(!d.moved){d.moved=true;nav.setPointerCapture(e.pointerId);nav.classList.add('glass-dragging')}
+        const b=nearest(e.clientX);if(b){const now=performance.now(),speed=Math.abs(e.clientX-d.lastX)/Math.max(8,now-d.lastTime);d.lastX=e.clientX;d.lastTime=now;d.target=b;glassPosition(nav,b,e.clientX,1+Math.min(.24,speed*.10))}
+      });
+      const finish=(e,cancel)=>{const d=glassDrag;if(!d||e.pointerId!==d.id)return;glassDrag=null;nav.classList.remove('glass-dragging','glass-pressed');
+        if(d.moved){glassSuppressUntil=performance.now()+500;if(!cancel&&d.target){navigate(d.target.dataset.page);return}}
+        glassPosition(nav,nav.querySelector('button.active'));
+      };
+      nav.addEventListener('pointerup',e=>finish(e,false));nav.addEventListener('pointercancel',e=>finish(e,true));nav.addEventListener('lostpointercapture',e=>{if(e.target===nav)finish(e,true)});
+      nav.addEventListener('click',e=>{if(performance.now()<glassSuppressUntil){e.preventDefault();e.stopImmediatePropagation()}},true);
+      window.addEventListener('resize',()=>{if(!glassDrag)glassPosition(nav,nav.querySelector('button.active'))});
+      if(typeof ResizeObserver!=='undefined')new ResizeObserver(()=>{if(!glassDrag)glassPosition(nav,nav.querySelector('button.active'))}).observe(nav);
+    }
+    bindGlassNav();
+    function updateOfflineReady(){
+      const label=$('#offlineReady');
+      if(!label)return;
+      const ready=!offlineMode()&&navigator.serviceWorker?.controller?.scriptURL.endsWith('offline-worker.js?v=28')&&window.absurdState?.readCached()?.exists;
+      label.hidden=!ready;
+      if(ready)label.textContent='Офлайн-копия готова на этом устройстве';
+    }
+    function renderSafe(){
+      const email=$('#accountEmail').textContent.trim();
+      $('#accountLabel').title=email;
+      $('#sidebarAvatar').textContent=(email[0]||'A').toUpperCase();
+      render();initNav();updateOfflineReady();updatePushPanel();updatePushHistory();
+    }
+    navigator.serviceWorker?.addEventListener('controllerchange',updatePushPanel);
+    navigator.serviceWorker?.addEventListener('message',event=>{
+      if(event.data?.type==='absurd-push-history')updatePushHistory();
+    });
+    window.addEventListener('focus',updatePushHistory);
+    navigator.serviceWorker?.addEventListener('controllerchange',updateOfflineReady);
+    // Navigation updates both desktop and mobile state.
+    const navFn=navigate;navigate=(p)=>{page=p;history.replaceState(null,'','#'+p);renderSafe();window.scrollTo({top:0,behavior:'smooth'})};
+    bind();
+    renderSafe();
+    updateOfflineNotice();
+    if('serviceWorker' in navigator&&!offlineMode()) navigator.serviceWorker.register('./offline-worker.js?v=28').catch(()=>{});
+    const calendarClock=()=>todayISO()+':'+[...data.events,...ruzLessons].map(event=>Number(eventTimePassed(event))).join('')+':'+[...data.deadlines,...botDeadlines()].map(deadline=>deadlineStatus(deadline)).join('|');
+    let lastCalendarClock=calendarClock();
+    function refreshCalendarClock(){
+      const current=calendarClock();
+      if(current===lastCalendarClock)return;
+      lastCalendarClock=current;
+      if(page!=='schedule'&&page!=='home'&&page!=='deadlines')return;
+      const historyOpen=$('.past-events')?.open;
+      renderSafe();
+      if(historyOpen&&$('.past-events'))$('.past-events').open=true;
+    }
+    setInterval(refreshCalendarClock,1000);
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshCalendarClock()});
+    const applyCloudResult=result=>{data={...blank,...result.state};data.events=(data.events||[]).map(e=>({...e,date:e.date||todayISO()}));data.deadlines=data.deadlines||[];if(!Array.isArray(data.notes))data.notes=[];accountSavedAt=result.savedAt||0;updateOfflineNotice()};
+    const showCloudError=()=>{const loading=document.getElementById('cloudLoading');if(loading){loading.innerHTML='Не получилось загрузить данные аккаунта.<br><br>Проверь подключение и попробуй ещё раз.<br><br><button id="retryCloudLoad" type="button" style="border:0;border-radius:10px;background:#171816;color:white;padding:10px 14px;cursor:pointer">Повторить</button>';document.getElementById('retryCloudLoad')?.addEventListener('click',()=>{cloudLoadStarted=false;loadCloudState()},{once:true})}};
+    const loadCloudState=async()=>{
+      if(cloudLoadStarted)return;
+      cloudLoadStarted=true;
+      const cached=window.absurdState.readCached?.();
+      if(offlineMode()&&!cached?.exists){
+        cloudLoadStarted=false;
+        const loading=$('#cloudLoading');
+        if(loading)loading.textContent='Нет подключения к интернету. Подключитесь к сети, чтобы загрузить данные аккаунта.';
+        return;
+      }
+      if(cached?.exists){
+        applyCloudResult(cached);cloudReady=true;document.getElementById('cloudLoading')?.remove();renderSafe();
+        if(offlineMode())return;
+        const revisionBeforeRefresh=localRevision;
+        window.absurdState.read().then(result=>{if(localRevision!==revisionBeforeRefresh)return;if(result.exists){applyCloudResult(result);renderSafe()}}).catch(()=>{});
+        return;
+      }
+      try{const result=await window.absurdState.read();applyCloudResult(result);if(!result.exists){let legacy=null;try{legacy=JSON.parse(localStorage.getItem(KEY)||'null')}catch{}if(legacy&&Array.isArray(legacy.transactions)&&Array.isArray(legacy.events)&&Array.isArray(legacy.dreams)&&Array.isArray(legacy.goals)&&confirm('В этом браузере найдены старые данные без аккаунта. Перенести их в этот аккаунт?')){data={...blank,...legacy};data.events=(data.events||[]).map(e=>({...e,date:e.date||todayISO()}));localStorage.removeItem(KEY);}}cloudReady=true;document.getElementById('cloudLoading')?.remove();renderSafe();if(!result.exists&&Object.values(data).some(items=>items.length))save()}catch{cloudLoadStarted=false;showCloudError()}
+    };
+    window.addEventListener('offline',updateOfflineNotice);
+    window.addEventListener('online',()=>{
+      updateOfflineNotice();
+      if(window.absurdOfflineSession)return;
+      if(!window.absurdAuthenticated)return;
+      if(!cloudReady){loadCloudState();return}
+      const revision=localRevision;
+      saveQueue.then(()=>window.absurdState.read()).then(result=>{
+        if(revision===localRevision&&window.absurdAuthenticated){applyCloudResult(result);renderSafe()}
+      }).catch(()=>{});
+    });
+    window.addEventListener('absurd:offline-copy-saved',()=>{
+      accountSavedAt=window.absurdState.readCached().savedAt||accountSavedAt;
+      updateOfflineNotice();
+    });
+    window.addEventListener('absurd:auth-checked',()=>{if(!window.absurdAuthenticated)document.getElementById('cloudLoading')?.remove()});if(window.absurdAuthChecked&&!window.absurdAuthenticated)document.getElementById('cloudLoading')?.remove();setTimeout(()=>{if(!window.absurdAuthChecked&&!window.absurdAuthenticated){const screen=document.getElementById('authScreen');if(screen)screen.hidden=false;const message=document.getElementById('authMessage');if(message)message.textContent='Не удалось проверить вход. Проверь подключение и попробуй войти ещё раз.';document.getElementById('cloudLoading')?.remove()}},8000);window.addEventListener('absurd:auth-ready',loadCloudState);if(window.absurdAuthenticated)loadCloudState();
+    window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(labels[h])navigate(h)});
+    if(window.absurdOfflineSession)startPolytech();
+  })();
