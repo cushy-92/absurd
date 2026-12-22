@@ -58,6 +58,7 @@ const grades = {LMS:[
   {subject:'Тестовый журнал',grade:'14',courseId:127,total:{score:14,min:0,max:20},items:[{title:'Проверочная 1',grade:'14',score:14,min:0,max:20},{title:'Проверочная 2',grade:'Нет оценки',min:0,max:10}],itemsCount:2},
   {subject:'Тестовая аттестация (тест)',grade:'65',courseId:126,psro:65,finalResult:'pass'},
   {subject:'Тестовый диф зачёт',grade:'82',courseId:130,assessment:'graded',assessmentKind:'diff',finalResult:'4'},
+  {subject:'Тестовый курс с формулой',grade:'-',courseId:132,assessment:'graded',weightedRule:{source:'course-rule',terms:[{title:'Первая работа',weight:40,percent:80},{title:'Вторая работа',weight:60,percent:90}]}},
   {subject:'Инженерная графика (тест)',grade:'-',courseId:131,assessment:'graded',assessmentKind:'diff',items:[...Array.from({length:6},(_,i)=>({title:'Практика '+(i+1),grade:i<3?'90':'80',score:i<3?90:80,min:0,max:100})),...['Олимпиада','Посещаемость','Контрольная'].map(title=>({title,grade:'100',score:100,min:0,max:100}))]},
   {subject:'Тестовый экзамен',grade:'87,50',courseId:123,psro:87.5,assessment:'graded',assessmentKind:'exam',
     total:{score:87.5,min:0,max:100},ruleLinks:[{label:'Правила СДО',url:'https://lms.spbstu.ru/mod/page/view.php?id=17'}]},
@@ -231,17 +232,26 @@ async function gradeInteractions(page) {
   await graphicsForm.getByRole('button',{name:'Вернуть оценки СДО'}).click();
   assert.equal(await graphicsForm.locator('input[name="practice1"]').inputValue(),'90');
   assert.equal(await page.getByText('Исходные оценки СДО',{exact:true}).count(),0);
+  const weighted=page.locator('.grade-analysis-card').filter({hasText:'Тестовый курс с формулой'});
+  await weighted.getByText('Формула СДО · 86/100',{exact:true}).click();
+  const weightedForm=weighted.locator('form[data-grade-weighted]');
+  assert.equal(await weightedForm.locator('input[name="term0"]').inputValue(),'80');
+  await weightedForm.locator('input[name="term0"]').fill('100');
+  await weightedForm.locator('button[type="submit"]').click();
+  await weighted.getByText('Формула СДО · 94/100',{exact:true}).waitFor();
+  await weightedForm.getByRole('button',{name:'Сбросить',exact:true}).click();
+  await weighted.getByText('Формула СДО · 86/100',{exact:true}).waitFor();
   const legacy=page.locator('.grade-analysis-card').filter({hasText:'Тестовый предмет'});
   assert.equal(await legacy.getByText('Данные СДО',{exact:true}).count(),0);
   assert.equal(await page.locator('.grade-summary a, .grade-analysis-list a').count(),0);
-  await legacy.getByText('Расчёт и корректировка итоговой оценки',{exact:true}).click();
-  await legacy.getByText('СДО передал значение без шкалы.',{exact:false}).waitFor();
+  await legacy.getByText('Расчёт оценки',{exact:true}).click();
+  await legacy.locator('.grade-editor-snapshot').waitFor();
   const journal=page.locator('.grade-analysis-card').filter({hasText:'Тестовый журнал'});
   await journal.locator('.grade-analysis-value').getByText('14/20',{exact:true}).waitFor();
   assert.ok(await journal.locator('.grade-analysis-value').evaluate(el=>parseFloat(getComputedStyle(el).fontSize)<=23));
   assert.equal(await journal.getByText('Баллы журнала',{exact:true}).count(),0);
-  await journal.getByText('Расчёт и корректировка итоговой оценки',{exact:true}).click();
-  await journal.getByText('Шкала журнала: 0–20.',{exact:false}).waitFor();
+  await journal.getByText('Расчёт оценки',{exact:true}).click();
+  await journal.locator('.grade-editor-snapshot').waitFor();
   assert.equal(await journal.getByRole('progressbar').getAttribute('aria-valuemax'),'20');
   await journal.getByText('Оценки за работы · 2',{exact:true}).click();
   await journal.locator('.grade-item-list').getByText('Проверочная 1',{exact:true}).waitFor();
@@ -259,8 +269,7 @@ async function gradeInteractions(page) {
   const autoForecast=page.locator('.grade-analysis-card').filter({hasText:'Тестовый авто прогноз'});
   await autoForecast.getByText('Предварительный прогноз: Оценка 4',{exact:true}).waitFor();
   assert.equal(await autoForecast.getByText('Если баллы журнала совпадают с итоговой шкалой ПСРО.',{exact:true}).count(),0);
-  await autoForecast.getByText('Расчёт и корректировка итоговой оценки',{exact:true}).click();
-  await autoForecast.locator('select[name="basis"]').selectOption('manual');
+  await autoForecast.getByText('Расчёт оценки',{exact:true}).click();
   await autoForecast.locator('select[name="assessment"]').selectOption('pass');
   await autoForecast.locator('input[name="manualPoints"]').fill('93');
   await autoForecast.locator('form[data-grade-config] button[type="submit"]').click();
@@ -270,7 +279,7 @@ async function gradeInteractions(page) {
   await autoForecast.locator('form[data-grade-config] button[type="submit"]').click();
   await autoForecast.getByText('Итог: Зачёт',{exact:true}).waitFor();
   assert.equal(await summary.locator('.grade-status-line.done-result strong').innerText(),'3');
-  await autoForecast.getByRole('button',{name:'Вернуть автоматический'}).click();
+  await autoForecast.getByRole('button',{name:'Сбросить',exact:true}).click();
   await autoForecast.getByText('Предварительный прогноз: Оценка 4',{exact:true}).waitFor();
   assert.equal(await autoForecast.getByText('Если баллы журнала совпадают с итоговой шкалой ПСРО.',{exact:true}).count(),0);
   assert.equal(await page.locator('.grade-management').count(),0);

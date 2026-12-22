@@ -61,7 +61,8 @@
         }else{
           stats.pending++;
           const p=gradeProjection(row,rules);
-          const current=p.current??graphicsForecast(row,rules)?.current??gradeJournalForecast(row,rules)?.current;
+          const weights=courseWeightedProjection(row,rules);
+          const current=p.current??(weights?weights.current:graphicsForecast(row,rules)?.current??gradeJournalForecast(row,rules)?.current);
           const value=typeof current==='number'?String(current):current==='Зачтено'?'pass':current==='Ниже порога'?'fail':null;
           if(value&&gradeFinalValues.includes(value)){stats.forecast[value]++;stats.forecastCount++}
         }
@@ -141,11 +142,41 @@
       const current=kind==='pass'?(points>=61?'Зачтено':'Ниже порога'):kind==='unknown'?null:gradeByPoints(points);
       return {points,current};
     }
+    function courseWeightTerms(row){
+      const rule=row?.weightedRule;
+      if(!['course-rule','gradebook','course-rule-graphics'].includes(rule?.source)||!Array.isArray(rule.terms)||rule.terms.length<2||rule.terms.length>24)return null;
+      const terms=rule.terms.map(term=>{
+        if(typeof term?.title!=='string'||!term.title.trim()||term.title.length>160||typeof term.weight!=='number'||!Number.isFinite(term.weight)||term.weight<0||term.weight>100)return null;
+        return {key:'term:'+term.title,title:term.title,weight:term.weight,percent:gradePoints(term.percent)};
+      });
+      if(terms.some(x=>!x)||new Set(terms.map(x=>x.key)).size!==terms.length)return null;
+      const total=terms.reduce((sum,t)=>sum+t.weight,0);
+      if(rule.source==='course-rule-graphics'?total<97||total>103:Math.abs(total-100)>.11)return null;
+      return {terms,source:rule.source};
+    }
+    function courseWeightedProjection(row,settings={}){
+      const model=courseWeightTerms(row);
+      if(!model)return null;
+      const overrides=settings.weights?.overrides||{};
+      let lower=0,upper=0,missing=0;
+      const terms=model.terms.map(term=>{
+        const override=Object.hasOwn(overrides,term.key)?gradePoints(overrides[term.key]):null;
+        const percent=override??term.percent;
+        if(percent===null&&term.weight>0){upper+=term.weight;missing++}
+        else {const contribution=(percent??0)*term.weight/100;lower+=contribution;upper+=contribution}
+        return {...term,value:percent,override:override!==null};
+      });
+      const round=n=>Math.min(100,Math.max(0,Math.round(n*100)/100));
+      const points=missing?null:round(lower);
+      const kind=gradeAssessmentKind(row,settings);
+      const current=points===null||kind==='unknown'?null:kind==='pass'?(points>=61?'Зачтено':'Ниже порога'):gradeByPoints(points);
+      return {terms,source:model.source,missing,lower:round(lower),upper:round(upper),points,current};
+    }
     function gradeJournalForecast(row,settings={}){
       const actual=gradeProjection(row,settings);
       // A raw grade or a non-100-point journal is not a university PSRO.
       // The ОЦТ-specific formula is handled separately, never replaced by a generic estimate.
-      if(actual.points!==null||actual.journal===null||actual.assessment==='unknown'||isDigitalTechnologyCourse(row?.subject)||isEngineeringGraphicsCourse(row?.subject))return null;
+      if(actual.points!==null||actual.journal===null||actual.assessment==='unknown'||isDigitalTechnologyCourse(row?.subject)||isEngineeringGraphicsCourse(row?.subject)||courseWeightTerms(row))return null;
       const hypothetical=gradeProjection(row,{...settings,basis:'confirmed-total'});
       return {points:hypothetical.points,assessment:hypothetical.assessment,current:hypothetical.current,
         projected:hypothetical.projected,projectedGrade:hypothetical.projectedGrade};
