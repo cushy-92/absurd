@@ -672,8 +672,8 @@
       };
       const result=enabled?weightedCreditProjection(input):null;
       const message=!result?'Заполни недостающие оценки и статус репозитория.':
-        result.ambiguous?`<strong>${result.min}–${result.max} из 100</strong> · разные трактовки надбавки дают разные результаты. Уточни у преподавателя.`:
-        `<strong>${result.relative} из 100</strong>${result.relative!==result.absolute?` · при трактовке надбавки как 10 баллов: ${result.absolute}`:''} · ${result.enough?'По баллам зачёт возможен':`До 61: ${result.gap} балл(ов)`}${!mandatory?' · выполнение всех обязательных работ не подтверждено':''}.`;
+        result.ambiguous?`<strong>${result.min}–${result.max}/100</strong> · разные трактовки надбавки дают разные результаты. Уточни у преподавателя.`:
+        `<strong>${result.relative}/100</strong>${result.relative!==result.absolute?` · при трактовке надбавки как 10 баллов: ${result.absolute}/100`:''} · ${result.enough?'По баллам зачёт возможен':`До 61: ${result.gap} балл(ов)`}${!mandatory?' · выполнение всех обязательных работ не подтверждено':''}.`;
       return `<details class="grade-settings grade-oct" ${enabled?'open':''}><summary>ОЦТ · специальный калькулятор зачёта</summary>
         <p class="page-sub">Правила осени 2026: 80% среднего двух КР + 20% блока «Прочее», затем поправка за выгрузку практик, округление и порог 61. Правила должны действовать для твоей группы. Если формула найдена в СДО, она включается автоматически. В документе противоречат друг другу максимумы за отдельные компоненты «Прочего», поэтому берём готовый балл блока, не складываем его части.</p>
         <form data-grade-oct="${safe(row.key)}" class="grade-rule-fields">
@@ -711,11 +711,11 @@
         const predictedGrade=estimate?estimate.projectedGrade:p.projectedGrade;
         const items=gradeWorkItems(row),workState=gradeWorkConfig(row.key),visibleItems=gradeVisibleRows(items,workState);
         const totalItems=Math.max(items.length,Number.isSafeInteger(row.itemsCount)?row.itemsCount:0);
-        const itemsCard=items.length?`<details class="grade-settings grade-works" data-work-course="${safe(row.key)}"><summary>Оценки за работы · ${visibleItems.length}${totalItems>visibleItems.length?' из '+totalItems:''}</summary>
+        const itemsCard=items.length?`<details class="grade-settings grade-works" data-work-course="${safe(row.key)}"><summary>Оценки за работы · ${visibleItems.length}${totalItems>visibleItems.length?'/'+totalItems:''}</summary>
         <div class="grade-item-list" data-grade-sort-list="work">${visibleItems.map(item=>{
           const measured=gradeBookRange({total:{score:item.score,min:item.min,max:item.max}});
-          const max=typeof item.max==='number'&&Number.isFinite(item.max)&&item.max>0?' из '+gradeNumber(item.max):'';
-          return `<div class="list-item grade-item-row" data-grade-sort-item="${safe(item.key)}">${gradeDragHandle('work',item.key,row.key,item.title)}<div class="grade-item-title">${safe(item.title)}</div><span class="grade-item-score${item.grade==='Нет оценки'?' empty-score':''}">${measured?safe(gradeNumber(measured.score)+max):safe(item.grade+(item.grade==='Нет оценки'?max:''))}</span>${gradeEyeButton('work',item.key,row.key,item.title)}</div>`;
+          const max=typeof item.max==='number'&&Number.isFinite(item.max)&&item.max>0?'/'+gradeNumber(item.max):'';
+          return `<div class="list-item grade-item-row" data-grade-sort-item="${safe(item.key)}">${gradeDragHandle('work',item.key,row.key,item.title)}<div class="grade-item-title">${safe(item.title)}</div><span class="grade-item-score${item.grade==='Нет оценки'?' empty-score':''}" ${item.grade==='Нет оценки'?'title="Нет оценки"':''}>${measured?safe(gradeNumber(measured.score)+max):safe(item.grade==='Нет оценки'?(max?'—'+max:'Нет оценки'):item.grade)}</span>${gradeEyeButton('work',item.key,row.key,item.title)}</div>`;
         }).join('')}</div>${!visibleItems.length?'<p class="page-sub">Все работы скрыты. Их можно вернуть ниже.</p>':''}
         ${gradeHiddenList('work',items,workState,row.key)}<small class="grade-work-note">«Нет оценки» не означает, что работа не сдана. Показаны доступные записи журнала, не сумма за семестр.</small></details>`:'';
         const possible=p.points!==null?p.points:p.journal;
@@ -742,7 +742,7 @@
             </form></details>
           ${digitalCourseCalculator(row,rules)}</article>`;
       }).join('');
-      return `<section class="card grade-summary"><div class="eyebrow">учебная аналитика</div><h2>Успеваемость</h2><div class="grade-summary-grid"><div><strong>${entries.length}</strong><span>предметов показано</span></div><div><strong>${journalCount}</strong><span>известна шкала баллов</span></div><div><strong>${formCount}</strong><span>форма аттестации определена</span></div></div><p class="page-sub">Баллы и оценки за работы из СДО. Расчёт итоговой оценки доступен внутри предмета.</p>${graded.length?`<details class="grade-settings"><summary>Ориентир для гранта</summary><p class="page-sub">${excellent} из ${graded.length} оценочных дисциплин с подтверждёнными баллами достигли 90. Обычные зачёты не считаются пятёрками; право на грант определяется итоговой ведомостью и условиями программы.</p></details>`:''}</section>${gradeHiddenList('course',rows,gradeLayoutState(data.gradeLayout))}<div class="grade-analysis-list" data-grade-sort-list="course">${cards||empty('Все предметы скрыты','Нужные предметы можно вернуть выше.')}</div>`;
+      return `<section class="card grade-summary"><div class="eyebrow">учебная аналитика</div><h2>Успеваемость</h2><div class="grade-summary-grid"><div><strong>${entries.length}</strong><span>предметов показано</span></div><div><strong>${journalCount}</strong><span>известна шкала баллов</span></div><div><strong>${formCount}</strong><span>форма аттестации определена</span></div></div><p class="page-sub">Баллы и оценки за работы из СДО. Расчёт итоговой оценки доступен внутри предмета.</p>${graded.length?`<details class="grade-settings"><summary>Ориентир для гранта</summary><p class="page-sub">${excellent}/${graded.length} оценочных дисциплин с подтверждёнными баллами достигли 90. Обычные зачёты не считаются пятёрками; право на грант определяется итоговой ведомостью и условиями программы.</p></details>`:''}</section>${gradeHiddenList('course',rows,gradeLayoutState(data.gradeLayout))}<div class="grade-analysis-list" data-grade-sort-list="course">${cards||empty('Все предметы скрыты','Нужные предметы можно вернуть выше.')}</div>`;
 
     }
     document.addEventListener('click',event=>{
@@ -1162,7 +1162,7 @@
     function updateOfflineReady(){
       const label=$('#offlineReady');
       if(!label)return;
-      const ready=!offlineMode()&&navigator.serviceWorker?.controller?.scriptURL===new URL('./offline-worker.js?v=37',location.href).href&&window.absurdState?.readCached()?.exists;
+      const ready=!offlineMode()&&navigator.serviceWorker?.controller?.scriptURL===new URL('./offline-worker.js?v=38',location.href).href&&window.absurdState?.readCached()?.exists;
       label.hidden=!ready;
       if(ready)label.textContent='Офлайн-копия готова на этом устройстве';
     }
@@ -1183,7 +1183,7 @@
     bind();
     renderSafe();
     updateOfflineNotice();
-    if('serviceWorker' in navigator&&!offlineMode()) navigator.serviceWorker.register('./offline-worker.js?v=37').catch(()=>{});
+    if('serviceWorker' in navigator&&!offlineMode()) navigator.serviceWorker.register('./offline-worker.js?v=38').catch(()=>{});
     const calendarClock=()=>todayISO()+':'+[...data.events,...ruzLessons].map(event=>Number(eventTimePassed(event))).join('')+':'+[...data.deadlines,...botDeadlines()].map(deadline=>deadlineStatus(deadline)).join('|');
     let lastCalendarClock=calendarClock();
     function refreshCalendarClock(){

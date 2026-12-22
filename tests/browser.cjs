@@ -195,10 +195,10 @@ async function gradeInteractions(page) {
   await form.locator('select[name="repository"]').selectOption('uploaded');
   await form.locator('input[name="mandatory"]').check();
   await form.locator('button[type="submit"]').click();
-  await oct.getByText('77 из 100',{exact:false}).waitFor();
+  await oct.getByText('77/100',{exact:false}).waitFor();
   await page.waitForFunction(()=>Object.values(window.__writes.at(-1)?.gradeAnalytics||{}).some(x=>x.oct?.repository==='uploaded'));
   const automated=page.locator('.grade-analysis-card').filter({hasText:'ОЦТ Авто (тест)'});
-  await automated.getByText('77 из 100',{exact:false}).waitFor();
+  await automated.getByText('77/100',{exact:false}).waitFor();
   const legacy=page.locator('.grade-analysis-card').filter({hasText:'Тестовый предмет'});
   await legacy.getByText('Данные СДО',{exact:true}).waitFor();
   assert.equal(await page.locator('.grade-summary a, .grade-analysis-list a').count(),0);
@@ -212,7 +212,7 @@ async function gradeInteractions(page) {
   assert.equal(await journal.getByRole('progressbar').getAttribute('aria-valuemax'),'20');
   await journal.getByText('Оценки за работы · 2',{exact:true}).click();
   await journal.locator('.grade-item-list').getByText('Проверочная 1',{exact:true}).waitFor();
-  const score=journal.getByText('14 из 20',{exact:true});
+  const score=journal.getByText('14/20',{exact:true});
   await score.waitFor();
   assert.ok(await score.evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>=17));
   assert.equal(await score.evaluate(el=>getComputedStyle(el).textAlign),'right');
