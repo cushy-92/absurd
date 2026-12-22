@@ -14,7 +14,10 @@ const types = {
   '.webmanifest': 'application/manifest+json',
 };
 
+let networkDown = false;
 const server = http.createServer((req, res) => {
+  // Simulate an unreachable origin without relying on browser-wide CDP offline emulation.
+  if (networkDown) { req.socket.destroy(); return; }
   const url = new URL(req.url, 'http://localhost');
   const isBaseline = url.pathname.startsWith('/baseline/');
   const prefix = isBaseline ? '/baseline/' : '/absurd/';
@@ -174,11 +177,13 @@ async function offline(browser,origin) {
       page = await context.newPage();
       pages.push(page);
       page.on('pageerror',e=>errors.push(e.message));
-      await page.goto(origin+'/absurd/'+edition);
-      await page.waitForFunction(async version => {
-        const reg = await navigator.serviceWorker.getRegistration();
-        return reg?.active?.scriptURL === new URL('offline-worker.js?v='+version,location.href).href && navigator.serviceWorker.controller?.scriptURL===reg.active.scriptURL;
-      },version,{timeout:20000});
+      await page.goto(origin+'/absurd/'+edition+'#finance');
+      const workerUrl = origin+'/absurd/'+edition+'offline-worker.js?v='+version;
+      // Wait for the matching controller, not merely the parent scope or an in-flight installation.
+      await page.waitForFunction(expected => navigator.serviceWorker.controller?.scriptURL === expected,
+        workerUrl,{timeout:20000});
+      const active = await page.evaluate(async()=> (await navigator.serviceWorker.getRegistration())?.active?.scriptURL);
+      assert.equal(active,workerUrl);
     }
     await page.evaluate(({uid,fixture,botUid,rows,lessons,grades})=>{
       const write=(key,value)=>localStorage.setItem(key,JSON.stringify(value));
@@ -194,13 +199,23 @@ async function offline(browser,origin) {
     const cacheKeys=await page.evaluate(()=>caches.keys());
     assert.ok(cacheKeys.includes('absurd-shell:'+origin+'/absurd/:v'+version));
     assert.ok(cacheKeys.includes('absurd-shell:'+origin+'/absurd/personal/:v'+version));
-    await context.setOffline(true);
+    for(const edition of ['', 'personal/']) {
+      const scope=origin+'/absurd/'+edition;
+      const paths=await page.evaluate(async key=>{
+        const cache=await caches.open(key);return (await cache.keys()).map(req=>req.url);
+      },'absurd-shell:'+scope+':v'+version);
+      for(const asset of ['', 'app.css?v='+version, 'app.js?v='+version, 'auth-client.js?v=session-restore-2'])
+        assert.ok(paths.includes(scope+asset),scope+asset);
+    }
+    // Keep the two installed scopes open, then disconnect the origin itself.
+    networkDown = true;
     for (const [i, edition] of ['', 'personal/'].entries()) {
       page = pages[i];
-      await page.evaluate(()=>{ location.hash='finance'; });
       await page.reload();
       await page.locator('#cloudLoading').waitFor({state:'detached'});
       assert.equal(await page.evaluate(()=>window.absurdOfflineSession),true);
+      assert.equal(await page.evaluate(()=>document.documentElement.hasAttribute('data-offline-shell')),true);
+      assert.equal(await page.evaluate(()=>getComputedStyle(document.body).backgroundColor),'rgb(245, 245, 242)');
       await expectText(page,'Тестовый доход');
       await go(page,'grades','Мои оценки');
       await expectText(page,'Тестовый предмет');
@@ -213,8 +228,19 @@ async function offline(browser,origin) {
       assert.ok(await page.locator('#cloudToast').isVisible());
       console.log('offline:',edition||'root','cached shell, styles, scripts, grades and calendar');
     }
+    networkDown = false;
+    await context.setOffline(true);
+    for (const [i, edition] of ['', 'personal/'].entries()) {
+      const page = pages[i];
+      await page.reload();
+      await page.locator('#cloudLoading').waitFor({state:'detached'});
+      assert.equal(await page.evaluate(()=>window.absurdOfflineSession),true);
+      await expectText(page,'Тестовая пара Политеха');
+      console.log('offline connection disabled:',edition||'root');
+    }
     assert.deepEqual(errors,[]);
   } finally {
+    networkDown = false;
     await context.close();
   }
 }
