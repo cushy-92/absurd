@@ -55,6 +55,7 @@ const grades = {LMS:[
   {subject:'Тестовый экзамен',grade:'87,50',courseId:123,psro:87.5,assessment:'graded',
     total:{score:87.5,min:0,max:100},ruleLinks:[{label:'Правила СДО',url:'https://lms.spbstu.ru/mod/page/view.php?id=17'}]},
   {subject:'Основы цифровых технологий (тест)',grade:'5',courseId:124,assessment:'pass',components:{test1:80,test2:70,other:50}},
+  {subject:'ОЦТ Авто (тест)',grade:'70',courseId:125,assessment:'pass',octFormula:true,repository:'uploaded',mandatory:true,components:{test1:80,test2:70,other:50}},
 ],HUM:[],IBSIB:[]};
 const uid = 'test-offline-account-123456789';
 const botUid = 'test-bot-id';
@@ -188,6 +189,8 @@ async function gradeInteractions(page) {
   await form.locator('button[type="submit"]').click();
   await oct.getByText('77 из 100',{exact:false}).waitFor();
   await page.waitForFunction(()=>Object.values(window.__writes.at(-1)?.gradeAnalytics||{}).some(x=>x.oct?.repository==='uploaded'));
+  const automated=page.locator('.grade-analysis-card').filter({hasText:'ОЦТ Авто (тест)'});
+  await automated.getByText('77 из 100',{exact:false}).waitFor();
   const legacy=page.locator('.grade-analysis-card').filter({hasText:'Тестовый предмет'});
   await legacy.getByText('Нужны правила/итоговые баллы',{exact:true}).waitFor();
 }

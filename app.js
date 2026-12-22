@@ -476,23 +476,26 @@
       if(!isDigitalTechnologyCourse(row.subject))return '';
       const oct=config.oct&&typeof config.oct==='object'?config.oct:{};
       const components=row.components&&typeof row.components==='object'?row.components:{};
+      const enabled=oct.enabled===true||(oct.enabled!==false&&row.octFormula===true);
+      const repository=['uploaded','missing'].includes(row.repository)?row.repository:oct.repository;
+      const mandatory=row.mandatory===true||oct.mandatory===true;
       const input={
         test1:gradePoints(components.test1)??gradePoints(oct.test1),
         test2:gradePoints(components.test2)??gradePoints(oct.test2),
         other:gradePoints(components.other)??gradePoints(oct.other),
-        repository:oct.repository
+        repository
       };
-      const result=oct.enabled===true?weightedCreditProjection(input):null;
+      const result=enabled?weightedCreditProjection(input):null;
       const message=!result?'Заполни недостающие оценки и статус репозитория.':
         result.ambiguous?`<strong>${result.min}–${result.max} из 100</strong> · разные трактовки надбавки дают разные результаты. Уточни у преподавателя.`:
-        `<strong>${result.relative} из 100</strong>${result.relative!==result.absolute?` · при трактовке надбавки как 10 баллов: ${result.absolute}`:''} · ${result.enough?'По баллам зачёт возможен':`До 61: ${result.gap} балл(ов)`}${oct.mandatory!==true?' · выполнение всех обязательных работ не подтверждено':''}.`;
-      return `<details class="grade-settings grade-oct" ${oct.enabled?'open':''}><summary>ОЦТ · специальный калькулятор зачёта</summary>
-        <p class="page-sub">Правила осени 2026: 80% среднего двух КР + 20% блока «Прочее», затем поправка за выгрузку практик, округление и порог 61. Применяй только если эти правила действуют для твоей группы. В документе противоречат друг другу максимумы за отдельные компоненты «Прочего», поэтому берём готовый балл блока, не складываем его части.</p>
+        `<strong>${result.relative} из 100</strong>${result.relative!==result.absolute?` · при трактовке надбавки как 10 баллов: ${result.absolute}`:''} · ${result.enough?'По баллам зачёт возможен':`До 61: ${result.gap} балл(ов)`}${!mandatory?' · выполнение всех обязательных работ не подтверждено':''}.`;
+      return `<details class="grade-settings grade-oct" ${enabled?'open':''}><summary>ОЦТ · специальный калькулятор зачёта</summary>
+        <p class="page-sub">Правила осени 2026: 80% среднего двух КР + 20% блока «Прочее», затем поправка за выгрузку практик, округление и порог 61. Правила должны действовать для твоей группы. Если формула найдена в СДО, она включается автоматически. В документе противоречат друг другу максимумы за отдельные компоненты «Прочего», поэтому берём готовый балл блока, не складываем его части.</p>
         <form data-grade-oct="${safe(row.key)}" class="grade-rule-fields">
-          <label class="grade-check-label"><input type="checkbox" name="enabled" ${oct.enabled===true?'checked':''}> Использовать указанную формулу ОЦТ</label>
+          <label class="grade-check-label"><input type="checkbox" name="enabled" ${enabled?'checked':''}> Использовать указанную формулу ОЦТ</label>
           <div class="grade-field-grid">${gradeScoreField('test1','КР 1',input.test1,'0–100',gradePoints(components.test1)!==null)}${gradeScoreField('test2','КР 2',input.test2,'0–100',gradePoints(components.test2)!==null)}${gradeScoreField('other','Блок «Прочее»',input.other,'0–100',gradePoints(components.other)!==null)}</div>
-          <label class="field">Практики в репозитории<select name="repository">${gradeOption('unknown',input.repository||'unknown','Не знаю / не подтверждено')}${gradeOption('uploaded',input.repository,'Все выгружены')}${gradeOption('missing',input.repository,'Не выгружены')}</select></label>
-          <label class="grade-check-label"><input type="checkbox" name="mandatory" ${oct.mandatory===true?'checked':''}> Все обязательные работы выполнены</label>
+          <label class="field">Практики в репозитории ${['uploaded','missing'].includes(row.repository)?'· СДО':''}<select name="repository" ${['uploaded','missing'].includes(row.repository)?'disabled':''}>${gradeOption('unknown',input.repository||'unknown','Не знаю / не подтверждено')}${gradeOption('uploaded',input.repository,'Все выгружены')}${gradeOption('missing',input.repository,'Не выгружены')}</select></label>
+          <label class="grade-check-label"><input type="checkbox" name="mandatory" ${mandatory?'checked':''} ${row.mandatory===true?'disabled':''}> Все обязательные работы выполнены ${row.mandatory===true?'(СДО)':''}</label>
           <p class="grade-calc-output" aria-live="polite">${message}</p>
           <button type="submit" class="button small" data-grade-save ${!cloudReady||offlineMode()?'disabled':''}>Пересчитать и сохранить</button>
         </form></details>`;
@@ -518,10 +521,17 @@
         const selectedBasis=['manual','confirmed-total'].includes(rules.basis)?rules.basis:'auto';
         const chosenAssessment=['pass','graded'].includes(rules.assessment)?rules.assessment:'unknown';
         const gradeLabel=typeof p.current==='number'?`Расчётная оценка по набранным баллам: ${p.current}`:p.current?('По баллам: '+p.current):'';
+        const raw=gradePoints(row.grade);
+        const possible=p.points!==null?p.points:p.journal!==null?p.journal:(!row.total&&raw!==null&&raw>5?raw:null);
+        const hypothetical=possible===null||p.points!==null&&p.assessment!=='unknown'?'':p.assessment==='pass'?
+          `До 61: ${gradeNumber(gradeGap(61,possible))}`:p.assessment==='graded'?
+          `До 90: ${gradeNumber(gradeGap(90,possible))}`:
+          `Если экзамен/диф. зачёт — до 90: ${gradeNumber(gradeGap(90,possible))}; если обычный зачёт — до 61: ${gradeNumber(gradeGap(61,possible))}`;
         return `<article class="card grade-analysis-card"><div class="grade-analysis-head"><div class="grade-title"><span class="eyebrow">${safe(gradePortalLabels[row.portal]||row.portal)}</span><h2>${safe(row.subject)}</h2><p class="item-meta">Оценка в СДО: <strong>${safe(row.grade)}</strong></p></div><span class="grade-analysis-value">${safe(value)}</span></div>
           <div class="grade-analysis-info"><span class="grade-analysis-badge ${badge}">${safe(label)}</span>${p.points!==null?`<small>${safe(src[p.source]||'')}</small>`:''}</div>
           ${p.points!==null?`<div class="grade-progress" role="progressbar" aria-label="Накопленные баллы" aria-valuenow="${p.points}" aria-valuemin="0" aria-valuemax="100"><span style="width:${p.points}%"></span>${p.target!==null?`<i style="left:${p.target}%"></i>`:''}</div>`:''}
           ${gradeLabel?`<p class="item-meta">${safe(gradeLabel)}. Не итоговая ведомость.</p>`:''}
+          ${hypothetical?`<p class="grade-whatif">${p.points===null?'Условно, если цифра СДО — действительно ПСРО / 100: ':'ПСРО есть, форма ещё не определена: '}${safe(hypothetical)}. Это не подтверждённая итоговая оценка.</p>`:''}
           ${p.projected!==null&&p.projectedGrade!==null?`<p class="grade-whatif">Если добавить ${gradeNumber(gradePoints(rules.extra))} баллов: ${gradeNumber(p.projected)}/100 · ${safe(p.projectedGrade)}</p>`:''}
           ${report||rulesLinks?`<div class="grade-source">${report?`<a href="${safe(report)}" target="_blank" rel="noopener noreferrer">Журнал СДО ↗</a>`:''}${rulesLinks?`<ul>${rulesLinks}</ul>`:''}</div>`:''}
           <details class="grade-settings"><summary>Уточнить правила и смоделировать результат</summary>
@@ -550,7 +560,7 @@
         basis:['manual','confirmed-total'].includes(values.get('basis'))?values.get('basis'):'auto',
         manualPoints:gradePoints(values.get('manualPoints')),extra:gradePoints(values.get('extra'))
       }:{...previous,oct:{enabled:values.has('enabled'),test1:component('test1'),test2:component('test2'),
-        other:component('other'),repository:['uploaded','missing'].includes(values.get('repository'))?values.get('repository'):'unknown',mandatory:values.has('mandatory')}};
+        other:component('other'),repository:['uploaded','missing'].includes(row.repository)?'unknown':['uploaded','missing'].includes(values.get('repository'))?values.get('repository'):'unknown',mandatory:row.mandatory===true?false:values.has('mandatory')}};
       const open=form.closest('details')?.classList.contains('grade-oct')?'grade-oct':'grade-settings';
       data.gradeAnalytics={...data.gradeAnalytics,[key]:settings};save();
       // Preserve the expanded editor after saving.
@@ -939,7 +949,7 @@
     function updateOfflineReady(){
       const label=$('#offlineReady');
       if(!label)return;
-      const ready=!offlineMode()&&navigator.serviceWorker?.controller?.scriptURL===new URL('./offline-worker.js?v=29',location.href).href&&window.absurdState?.readCached()?.exists;
+      const ready=!offlineMode()&&navigator.serviceWorker?.controller?.scriptURL===new URL('./offline-worker.js?v=30',location.href).href&&window.absurdState?.readCached()?.exists;
       label.hidden=!ready;
       if(ready)label.textContent='Офлайн-копия готова на этом устройстве';
     }
@@ -960,7 +970,7 @@
     bind();
     renderSafe();
     updateOfflineNotice();
-    if('serviceWorker' in navigator&&!offlineMode()) navigator.serviceWorker.register('./offline-worker.js?v=29').catch(()=>{});
+    if('serviceWorker' in navigator&&!offlineMode()) navigator.serviceWorker.register('./offline-worker.js?v=30').catch(()=>{});
     const calendarClock=()=>todayISO()+':'+[...data.events,...ruzLessons].map(event=>Number(eventTimePassed(event))).join('')+':'+[...data.deadlines,...botDeadlines()].map(deadline=>deadlineStatus(deadline)).join('|');
     let lastCalendarClock=calendarClock();
     function refreshCalendarClock(){
