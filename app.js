@@ -760,7 +760,7 @@
       const result=enabled?graphicsWeightedProjection(values):null;
       const forecast=graphicsForecast(row,config);
       return `<details class="grade-settings grade-graphics" ${result!==null?'open':''}><summary>Инженерная графика · специальный калькулятор</summary>
-        <p class="page-sub">По таблице расчёта от 19.12: шесть практик с разным весом, олимпиада, посещаемость и контрольная. Коэффициенты восстановлены по примеру таблицы. Проверь, что она относится к твоему курсу.</p>
+        <p class="page-sub">Прогноз по таблице инжграфа от 19.12.</p>
         <form data-grade-graphics="${safe(row.key)}" class="grade-rule-fields">
           <label class="grade-check-label"><input type="checkbox" name="enabled" ${enabled?'checked':''}> Использовать формулу инжграфа</label>
           <div class="grade-field-grid">${graphicsFields.map(([key,title])=>gradeScoreField(key,title+(gradePoints(auto[key])!==null&&gradePoints(config.graphics?.overrides?.[key])===null?' · СДО':''),values[key])).join('')}</div>
