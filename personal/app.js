@@ -21,7 +21,7 @@
       const label=savedAt?new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short'}).format(new Date(savedAt)):'';
       notice.textContent='Нет подключения к интернету · Только просмотр'+(label?' · Копия от '+label:'');
     }
-    const offlineActions='[data-action],[data-import-ics],[data-import-deadlines],[data-toggle-event],[data-delete],[data-goal],[data-event],[data-deadline-check],[data-polytech-done],[data-goal-step],[data-polytech-central-unlink],[data-polytech-unlink],[data-grade-save],[data-grade-layout],[data-grade-reset],#deleteNote';
+    const offlineActions='[data-action],[data-import-ics],[data-import-deadlines],[data-toggle-event],[data-delete],[data-goal],[data-event],[data-deadline-check],[data-polytech-done],[data-goal-step],[data-polytech-central-unlink],[data-polytech-unlink],[data-grade-save],[data-grade-eye],[data-grade-drag],[data-grade-reset],#deleteNote';
     function blockOffline(event){
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -505,6 +505,16 @@
       return state;
     }
 
+    function gradeLayoutMove(rows,raw,source,target,after=false){
+      const state=gradeLayoutState(raw);
+      const current=gradeLayoutRows(rows,state).map(row=>row.key);
+      if(source===target||!current.includes(source)||!current.includes(target))return state;
+      const next=current.filter(key=>key!==source);
+      next.splice(next.indexOf(target)+(after?1:0),0,source);
+      const present=new Set(current);
+      state.order=[...next,...state.order.filter(key=>!present.has(key))];
+      return state;
+    }
     function gradeWorkItems(row){
       const seen=new Map();
       return (Array.isArray(row?.items)?row.items:[]).filter(item=>typeof item?.title==='string'&&typeof item.grade==='string').slice(0,15).map(item=>{
@@ -515,7 +525,7 @@
         return {...item,key:JSON.stringify([title,occurrence])};
       });
     }
-    const gradePortalLabels={LMS:'Общий СДО',IBSIB:'ИБСиБ',HUM:'Гуманитарный'};
+    const gradePortalLabels={LMS:'СПбПУ',IBSIB:'ИБСиБ',HUM:'Гуманитарный'};
     const gradeNumber=n=>new Intl.NumberFormat('ru-RU',{maximumFractionDigits:4}).format(n);
     function gradeRows(){
       if(!polytechGrades||typeof polytechGrades!=='object'||Array.isArray(polytechGrades))return [];
@@ -528,43 +538,112 @@
       const stored=data.gradeWorkLayout;
       return gradeLayoutState(stored&&typeof stored==='object'&&!Array.isArray(stored)&&Object.hasOwn(stored,courseKey)?stored[courseKey]:null);
     }
-    function gradeWorkManagement(row,items,state){
-      const ordered=gradeLayoutRows(items,state);
-      const hidden=new Set(state.hidden);
-      const hiddenCount=ordered.filter(item=>hidden.has(item.key)).length;
-      const disabled=!cloudReady||offlineMode();
-      return `<details class="grade-work-management" data-work-course="${safe(row.key)}"><summary>Настроить список работ${hiddenCount?' · скрыто '+hiddenCount:''}</summary>
-        <p class="page-sub">Меняй порядок стрелками или скрывай работы. Баллы и итог в СДО не меняются.</p>
-        <div class="grade-management-list">${ordered.map((item,index)=>{
-          const concealed=hidden.has(item.key);
-          const btn=(action,text,label,locked=false)=>`<button type="button" class="button ghost small grade-layout-action" data-grade-layout="${action}" data-grade-key="${safe(item.key)}" data-grade-course="${safe(row.key)}" aria-label="${safe(label+': '+item.title)}" ${disabled||locked?'disabled':''}>${text}</button>`;
-          return `<div class="grade-management-row${concealed?' concealed':''}"><div class="grade-management-name">${safe(item.title)}${concealed?'<small>Скрыта</small>':''}</div>
-            <div class="grade-management-actions">${btn('up','↑','Выше',index===0)}${btn('down','↓','Ниже',index===ordered.length-1)}${concealed?btn('show','Показать','Показать'):btn('hide','Скрыть','Скрыть')}</div></div>`;
-        }).join('')}</div></details>`;
+    const gradeGripIcon='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="5" r="1.8"/><circle cx="15" cy="5" r="1.8"/><circle cx="9" cy="12" r="1.8"/><circle cx="15" cy="12" r="1.8"/><circle cx="9" cy="19" r="1.8"/><circle cx="15" cy="19" r="1.8"/></svg>';
+    const gradeEyeIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M3 3l18 18"/></svg>';
+    const gradeShowIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+    function gradeControlAttrs(kind,key,course){
+      return `data-grade-kind="${kind}" data-grade-key="${safe(key)}" data-grade-course="${safe(course||'')}"`;
     }
-    document.addEventListener('click',event=>{
-      const button=event.target.closest('[data-grade-layout]');
-      if(!button||!cloudReady||offlineMode()||button.disabled)return;
-      const row=gradeRows().find(item=>item.key===button.dataset.gradeCourse);
-      if(!row)return;
-      const items=gradeWorkItems(row),key=button.dataset.gradeKey,action=button.dataset.gradeLayout;
-      if(!items.some(item=>item.key===key)||!['up','down','hide','show'].includes(action))return;
-      // Preserve current open grade details across the normal account-state render.
+    function gradeDragHandle(kind,key,course,title){
+      return `<button type="button" class="grade-control grade-drag-handle" data-grade-drag ${gradeControlAttrs(kind,key,course)} aria-label="${safe('Перетащить: '+title)}" title="Перетащить (или стрелки ↑ ↓)" ${!cloudReady||offlineMode()?'disabled':''}>${gradeGripIcon}</button>`;
+    }
+    function gradeEyeButton(kind,key,course,title,show=false){
+      return `<button type="button" class="grade-control" data-grade-eye="${show?'show':'hide'}" ${gradeControlAttrs(kind,key,course)} aria-label="${safe((show?'Показать: ':'Скрыть: ')+title)}" title="${show?'Показать':'Скрыть'}" ${!cloudReady||offlineMode()?'disabled':''}>${show?gradeShowIcon:gradeEyeIcon}</button>`;
+    }
+    function gradeHiddenList(kind,rows,state,course=''){
+      const hidden=new Set(state.hidden);
+      const items=gradeLayoutRows(rows,state).filter(row=>hidden.has(row.key));
+      if(!items.length)return '';
+      return `<details class="grade-hidden-list${kind==='course'?' card':''}" data-hidden-kind="${kind}" data-hidden-course="${safe(course)}"><summary>Скрытые ${kind==='course'?'предметы':'работы'} · ${items.length}</summary><div class="grade-management-list">${items.map(row=>`<div class="grade-management-row concealed"><div class="grade-management-name">${safe(row.subject||row.title)}</div>${gradeEyeButton(kind,row.key,course,row.subject||row.title,true)}</div>`).join('')}</div></details>`;
+    }
+    function gradeSortContext(kind,course){
+      if(kind==='course')return {rows:gradeRows(),state:gradeLayoutState(data.gradeLayout)};
+      if(kind!=='work')return null;
+      const row=gradeRows().find(item=>item.key===course);
+      return row?{rows:gradeWorkItems(row),state:gradeWorkConfig(course)}:null;
+    }
+    function gradeSaveSort(kind,course,state){
       const open=[...document.querySelectorAll('details.grade-works[open]')].map(el=>el.dataset.workCourse);
-      const state=data.gradeWorkLayout&&typeof data.gradeWorkLayout==='object'&&!Array.isArray(data.gradeWorkLayout)?data.gradeWorkLayout:{};
-      data.gradeWorkLayout={...state,[row.key]:gradeLayoutChange(items,gradeWorkConfig(row.key),key,action)};
+      const hiddenOpen=[...document.querySelectorAll('.grade-hidden-list[open]')].map(el=>[el.dataset.hiddenKind,el.dataset.hiddenCourse]);
+      if(kind==='course')data.gradeLayout=state;
+      else{
+        const stored=data.gradeWorkLayout&&typeof data.gradeWorkLayout==='object'&&!Array.isArray(data.gradeWorkLayout)?data.gradeWorkLayout:{};
+        data.gradeWorkLayout={...stored,[course]:state};
+      }
       save();
       for(const details of document.querySelectorAll('details.grade-works')){
-        if(open.includes(details.dataset.workCourse))details.open=true;
+        if(open.includes(details.dataset.workCourse)||kind==='work'&&details.dataset.workCourse===course)details.open=true;
       }
-      const panel=[...document.querySelectorAll('.grade-work-management')].find(el=>el.dataset.workCourse===row.key);
-      if(!panel)return;
-      panel.closest('.grade-works').open=true;
-      panel.open=true;
-      const nextAction=action==='hide'?'show':action==='show'?'hide':action;
-      const next=[...panel.querySelectorAll('[data-grade-layout]')].find(el=>el.dataset.gradeKey===key&&el.dataset.gradeLayout===nextAction);
-      if(next&&!next.disabled)next.focus({preventScroll:true});
+      for(const panel of document.querySelectorAll('.grade-hidden-list')){
+        if(hiddenOpen.some(([k,c])=>k===panel.dataset.hiddenKind&&c===panel.dataset.hiddenCourse))panel.open=true;
+      }
+    }
+    document.addEventListener('click',event=>{
+      const button=event.target.closest('[data-grade-eye]');
+      if(!button||!cloudReady||offlineMode()||button.disabled)return;
+      const {gradeKind:kind,gradeCourse:course,gradeKey:key,gradeEye:action}=button.dataset;
+      const ctx=gradeSortContext(kind,course);
+      if(!ctx||!ctx.rows.some(row=>row.key===key)||!['hide','show'].includes(action))return;
+      gradeSaveSort(kind,course,gradeLayoutChange(ctx.rows,ctx.state,key,action));
     });
+    document.addEventListener('keydown',event=>{
+      const button=event.target.closest('[data-grade-drag]');
+      if(!button||button.disabled||!cloudReady||offlineMode()||!['ArrowUp','ArrowDown'].includes(event.key))return;
+      const {gradeKind:kind,gradeCourse:course,gradeKey:key}=button.dataset;
+      const ctx=gradeSortContext(kind,course);
+      if(!ctx)return;
+      event.preventDefault();
+      const visible=gradeVisibleRows(ctx.rows,ctx.state);
+      const index=visible.findIndex(row=>row.key===key);
+      const target=visible[index+(event.key==='ArrowUp'?-1:1)];
+      if(!target||index<0)return;
+      gradeSaveSort(kind,course,gradeLayoutMove(ctx.rows,ctx.state,key,target.key,event.key==='ArrowDown'));
+      [...document.querySelectorAll('[data-grade-drag]')].find(el=>el.dataset.gradeKind===kind&&el.dataset.gradeCourse===course&&el.dataset.gradeKey===key)?.focus({preventScroll:true});
+    });
+    let gradeDrag=null;
+    document.addEventListener('pointerdown',event=>{
+      const handle=event.target.closest('[data-grade-drag]');
+      if(!handle||handle.disabled||!cloudReady||offlineMode()||event.button!==0||gradeDrag)return;
+      const item=handle.closest('[data-grade-sort-item]'),list=item?.parentElement;
+      if(!item||!list?.hasAttribute('data-grade-sort-list'))return;
+      gradeDrag={id:event.pointerId,handle,item,list,x:event.clientX,y:event.clientY,moved:false,target:null,after:false};
+      handle.setPointerCapture(event.pointerId);
+    });
+    function updateGradeDrag(event){
+      const d=gradeDrag;
+      if(!d||event.pointerId!==d.id)return;
+      if(!d.moved&&Math.hypot(event.clientX-d.x,event.clientY-d.y)<6)return;
+      d.moved=true;
+      d.item.classList.add('grade-dragging');
+      if(d.target)d.target.classList.remove('grade-drop-before','grade-drop-after');
+      const candidates=[...d.list.children].filter(el=>el!==d.item&&el.hasAttribute('data-grade-sort-item'));
+      d.target=candidates.find(el=>{const r=el.getBoundingClientRect();return event.clientY>=r.top&&event.clientY<=r.bottom})||null;
+      if(!d.target&&candidates.length){
+        if(event.clientY<candidates[0].getBoundingClientRect().top)d.target=candidates[0];
+        else if(event.clientY>candidates.at(-1).getBoundingClientRect().bottom)d.target=candidates.at(-1);
+      }
+      if(d.target){
+        const r=d.target.getBoundingClientRect();
+        d.after=event.clientY>=r.top+r.height/2;
+        d.target.classList.add(d.after?'grade-drop-after':'grade-drop-before');
+      }
+      if(event.clientY<45)window.scrollBy(0,-18);
+      else if(event.clientY>innerHeight-45)window.scrollBy(0,18);
+    }
+    document.addEventListener('pointermove',updateGradeDrag);
+    function finishGradeDrag(event,commit){
+      const d=gradeDrag;
+      if(!d||event.pointerId!==d.id)return;
+      gradeDrag=null;
+      d.item.classList.remove('grade-dragging');
+      d.target?.classList.remove('grade-drop-before','grade-drop-after');
+      if(!commit||!d.moved||!d.target||!d.target.isConnected||!d.item.isConnected)return;
+      const {gradeKind:kind,gradeCourse:course,gradeKey:key}=d.handle.dataset;
+      const ctx=gradeSortContext(kind,course);
+      if(ctx)gradeSaveSort(kind,course,gradeLayoutMove(ctx.rows,ctx.state,key,d.target.dataset.gradeSortItem,d.after));
+    }
+    document.addEventListener('pointerup',event=>finishGradeDrag(event,true));
+    document.addEventListener('pointercancel',event=>finishGradeDrag(event,false));
     function gradeConfig(key){
       const saved=data.gradeAnalytics;
       const item=saved&&typeof saved==='object'&&!Array.isArray(saved)&&Object.hasOwn(saved,key)?saved[key]:null;
@@ -605,7 +684,8 @@
     }
     function gradeAnalytics(rows){
       if(!rows.length)return '';
-      const entries=rows.map(row=>({row,rules:gradeConfig(row.key),projection:gradeProjection(row,gradeConfig(row.key))}));
+      const visible=gradeVisibleRows(rows,data.gradeLayout);
+      const entries=visible.map(row=>({row,rules:gradeConfig(row.key),projection:gradeProjection(row,gradeConfig(row.key))}));
       const graded=entries.filter(item=>item.projection.assessment==='graded'&&item.projection.points!==null);
       const excellent=graded.filter(item=>item.projection.points>=90).length;
       const journalCount=entries.filter(item=>gradeBookRange(item.row)!==null||item.projection.points!==null).length;
@@ -629,18 +709,18 @@
         const items=gradeWorkItems(row),workState=gradeWorkConfig(row.key),visibleItems=gradeVisibleRows(items,workState);
         const totalItems=Math.max(items.length,Number.isSafeInteger(row.itemsCount)?row.itemsCount:0);
         const itemsCard=items.length?`<details class="grade-settings grade-works" data-work-course="${safe(row.key)}"><summary>Оценки за работы · ${visibleItems.length}${totalItems>visibleItems.length?' из '+totalItems:''}</summary>
-        <div class="grade-item-list">${visibleItems.map(item=>{
+        <div class="grade-item-list" data-grade-sort-list="work">${visibleItems.map(item=>{
           const measured=gradeBookRange({total:{score:item.score,min:item.min,max:item.max}});
           const max=typeof item.max==='number'&&Number.isFinite(item.max)&&item.max>0?' из '+gradeNumber(item.max):'';
-          return `<div class="list-item grade-item-row"><div class="grade-item-title">${safe(item.title)}</div><span class="grade-item-score${item.grade==='Нет оценки'?' empty-score':''}">${measured?safe(gradeNumber(measured.score)+max):safe(item.grade+(item.grade==='Нет оценки'?max:''))}</span></div>`;
+          return `<div class="list-item grade-item-row" data-grade-sort-item="${safe(item.key)}">${gradeDragHandle('work',item.key,row.key,item.title)}<div class="grade-item-title">${safe(item.title)}</div><span class="grade-item-score${item.grade==='Нет оценки'?' empty-score':''}">${measured?safe(gradeNumber(measured.score)+max):safe(item.grade+(item.grade==='Нет оценки'?max:''))}</span>${gradeEyeButton('work',item.key,row.key,item.title)}</div>`;
         }).join('')}</div>${!visibleItems.length?'<p class="page-sub">Все работы скрыты. Их можно вернуть ниже.</p>':''}
-        ${gradeWorkManagement(row,items,workState)}<small class="grade-work-note">«Нет оценки» не означает, что работа не сдана. Показаны доступные записи журнала, не сумма за семестр.</small></details>`:'';
+        ${gradeHiddenList('work',items,workState,row.key)}<small class="grade-work-note">«Нет оценки» не означает, что работа не сдана. Показаны доступные записи журнала, не сумма за семестр.</small></details>`:'';
         const possible=p.points!==null?p.points:p.journal;
         const hypothetical=possible===null||p.points!==null&&p.assessment!=='unknown'?'':p.assessment==='pass'?
           `До 61: ${gradeNumber(gradeGap(61,possible))}`:p.assessment==='graded'?
           `До 90: ${gradeNumber(gradeGap(90,possible))}`:
           `Если экзамен/диф. зачёт — до 90: ${gradeNumber(gradeGap(90,possible))}; если обычный зачёт — до 61: ${gradeNumber(gradeGap(61,possible))}`;
-        return `<article class="card grade-analysis-card"><div class="grade-analysis-head"><div class="grade-title"><span class="eyebrow">${safe(gradePortalLabels[row.portal]||row.portal)}</span><h2>${safe(row.subject)}</h2><p class="grade-course-meta">Оценка в СДО: <strong>${safe(missing?'—':row.grade)}</strong>${p.assessment!=='unknown'?' · '+(p.assessment==='pass'?'зачёт':'экзамен / диф. зачёт')+(['pass','graded'].includes(rules.assessment)?' (вручную)':''):''}</p></div><span class="grade-analysis-value${missing&&!range&&p.points===null?' empty-score':''}">${safe(value)}</span></div>
+        return `<article class="card grade-analysis-card" data-grade-sort-item="${safe(row.key)}"><div class="grade-analysis-head"><div class="grade-title"><span class="eyebrow">${safe(gradePortalLabels[row.portal]||row.portal)}</span><h2>${safe(row.subject)}</h2><p class="grade-course-meta">Оценка в СДО: <strong>${safe(missing?'—':row.grade)}</strong>${p.assessment!=='unknown'?' · '+(p.assessment==='pass'?'зачёт':'экзамен / диф. зачёт')+(['pass','graded'].includes(rules.assessment)?' (вручную)':''):''}</p></div><div class="grade-analysis-side"><div class="grade-subject-controls">${gradeDragHandle('course',row.key,'',row.subject)}${gradeEyeButton('course',row.key,'',row.subject)}</div><span class="grade-analysis-value${missing&&!range&&p.points===null?' empty-score':''}">${safe(value)}</span></div></div>
           <div class="grade-analysis-info"><span class="grade-analysis-badge ${badge}">${safe(label)}</span>${p.points!==null?`<small>${safe(src[p.source]||'')}</small>`:''}</div>
           ${p.points!==null?`<div class="grade-progress" role="progressbar" aria-label="Накопленные баллы" aria-valuenow="${p.points}" aria-valuemin="0" aria-valuemax="100"><span style="width:${p.points}%"></span>${p.target!==null?`<i style="left:${p.target}%"></i>`:''}</div>`:range?`<div class="grade-progress journal-progress" role="progressbar" aria-label="Баллы по журналу СДО" aria-valuenow="${range.score}" aria-valuemin="${range.min}" aria-valuemax="${range.max}"><span style="width:${(range.score-range.min)/(range.max-range.min)*100}%;background:#c9b9e8"></span></div>`:''}
           ${gradeLabel(result)?`<div class="grade-forecast"><strong>${estimate?'Предварительный прогноз':'Расчёт по баллам'}: ${safe(gradeLabel(result))}</strong><span>${estimate?'Если баллы журнала совпадают с итоговой шкалой ПСРО.':'Не итоговая ведомость.'}</span></div>`:''}
@@ -659,7 +739,7 @@
             </form></details>
           ${digitalCourseCalculator(row,rules)}</article>`;
       }).join('');
-      return `<section class="card grade-summary"><div class="eyebrow">учебная аналитика</div><h2>Успеваемость</h2><div class="grade-summary-grid"><div><strong>${entries.length}</strong><span>предметов в СДО</span></div><div><strong>${journalCount}</strong><span>известна шкала баллов</span></div><div><strong>${formCount}</strong><span>форма аттестации определена</span></div></div><p class="page-sub">Баллы и оценки за работы из СДО. Расчёт итоговой оценки доступен внутри предмета.</p>${graded.length?`<details class="grade-settings"><summary>Ориентир для гранта</summary><p class="page-sub">${excellent} из ${graded.length} оценочных дисциплин с подтверждёнными баллами достигли 90. Обычные зачёты не считаются пятёрками; право на грант определяется итоговой ведомостью и условиями программы.</p></details>`:''}</section><div class="grade-analysis-list">${cards}</div>`;
+      return `<section class="card grade-summary"><div class="eyebrow">учебная аналитика</div><h2>Успеваемость</h2><div class="grade-summary-grid"><div><strong>${entries.length}</strong><span>предметов показано</span></div><div><strong>${journalCount}</strong><span>известна шкала баллов</span></div><div><strong>${formCount}</strong><span>форма аттестации определена</span></div></div><p class="page-sub">Баллы и оценки за работы из СДО. Расчёт итоговой оценки доступен внутри предмета.</p>${graded.length?`<details class="grade-settings"><summary>Ориентир для гранта</summary><p class="page-sub">${excellent} из ${graded.length} оценочных дисциплин с подтверждёнными баллами достигли 90. Обычные зачёты не считаются пятёрками; право на грант определяется итоговой ведомостью и условиями программы.</p></details>`:''}</section>${gradeHiddenList('course',rows,gradeLayoutState(data.gradeLayout))}<div class="grade-analysis-list" data-grade-sort-list="course">${cards||empty('Все предметы скрыты','Нужные предметы можно вернуть выше.')}</div>`;
 
     }
     document.addEventListener('click',event=>{
@@ -697,11 +777,14 @@
     function grades(){
       const reports=polytechGrades&&typeof polytechGrades==='object'&&!Array.isArray(polytechGrades)
         ? Object.values(polytechGrades).filter(Array.isArray) : [];
-      const rows=gradeRows();
+      const allRows=gradeRows();
+      const rows=gradeVisibleRows(allRows,data.gradeLayout);
       let body;
       if(rows.length){
         body=`<details class="grade-settings"><summary>Исходные оценки СДО</summary><table class="grades-table"><thead><tr><th scope="col">Предмет</th><th scope="col">Оценка</th></tr></thead>
           <tbody>${rows.map(row=>`<tr><td>${safe(row.subject)}</td><td><span class="grade-value">${safe(row.grade)}</span></td></tr>`).join('')}</tbody></table></details>`;
+      }else if(allRows.length){
+        body=empty('Все предметы скрыты','Нужные предметы можно вернуть в разделе скрытых.');
       }else if(polytechLoading){
         body='<p role="status">Загружаем оценки…</p>';
       }else if(!polytechBotUid){
@@ -716,7 +799,7 @@
       return `<div class="entry-head"><div><h1>Мои оценки</h1><p class="page-sub">Текущие баллы, правила и сценарии итоговой оценки.</p></div>
         <a class="button ghost small" href="#deadlines" data-go="deadlines">К дедлайнам</a></div>
         ${partial?'<p class="page-sub" role="status">Данные пока получены не со всех порталов СДО.</p>':''}
-        ${gradeAnalytics(rows)}<section class="card grades-card">${body}</section>`;
+        ${gradeAnalytics(allRows)}<section class="card grades-card">${body}</section>`;
     }
     function deadlines(){
       const rows=[...data.deadlines.map((deadline,index)=>({...deadline,index})),...botDeadlines()]

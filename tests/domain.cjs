@@ -92,6 +92,8 @@ test('manual correction overrides detected assessment and source',[common+'grade
 test('work identity survives score changes and duplicate titles are distinguishable',[common+'grades/model.js'],'const items=gradeWorkItems({items:[{title:"Работа",grade:"4"},{title:"Работа",grade:"5"}]});',
 '[items.map(x=>x.key),gradeWorkItems({items:[{title:"Работа",grade:"7"},{title:"Работа",grade:"8"}]}).map(x=>x.key)]',
 [['["Работа",0]','["Работа",1]'],['["Работа",0]','["Работа",1]']]);
+test('drag arbitrary work and subject positions preserves hidden entries',[common+'grades/model.js'],'const rows=[{key:"a"},{key:"b"},{key:"c"},{key:"d"}];',
+'gradeLayoutMove(rows,{hidden:["b"]},"a","d",true)',{order:["b","c","d","a"],hidden:["b"]});
 for (const edition of ['', 'personal/']) {
   const html=read(edition+'index.html');
   const version=html.match(/name="absurd-shell-version" content="(\d+)"/)[1];

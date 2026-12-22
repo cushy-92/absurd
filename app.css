@@ -275,6 +275,21 @@
 .event-open[data-ruz-details] .item-title{font-size:16px;line-height:1.35;white-space:normal;overflow-wrap:anywhere}
 .event-open[data-ruz-details] .item-meta{font-family:var(--font);font-size:14px;line-height:1.45;margin-top:5px;color:#565950;white-space:normal;overflow-wrap:anywhere}
 @media(max-width:650px){.event-open[data-ruz-details] .item-title{font-size:15px}.event-open[data-ruz-details] .item-meta{font-size:13px}}
+
+.grade-analysis-side{display:flex;flex-direction:column;align-items:flex-end;gap:8px;flex:0 0 auto;max-width:45%;min-width:0}
+.grade-analysis-side .grade-analysis-value{max-width:100%}
+.grade-subject-controls{display:flex;gap:5px}
+.grade-control{display:inline-grid;place-items:center;flex:none;width:34px;height:34px;padding:5px;border:1px solid var(--line);border-radius:8px;color:#53574f;background:#fff;cursor:pointer}
+.grade-control svg{width:20px;height:20px;pointer-events:none}
+.grade-control:hover{background:#eeeee9;color:var(--ink)}.grade-control:disabled{opacity:.35;cursor:default}
+.grade-drag-handle{cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}.grade-drag-handle:active{cursor:grabbing}
+.grade-item-list .grade-item-row{grid-template-columns:34px minmax(0,1fr) minmax(0,38%) 34px;gap:8px}
+.grade-dragging{opacity:.55}.grade-drop-before{box-shadow:0 -3px 0 #73884a}.grade-drop-after{box-shadow:0 3px 0 #73884a}
+.grade-hidden-list{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:11px}
+.grade-hidden-list summary{font-size:15px;font-weight:700;cursor:pointer}
+@media(max-width:470px){.grade-control{width:32px;height:32px;padding:4px}.grade-item-list .grade-item-row{grid-template-columns:32px minmax(0,1fr) minmax(0,34%) 32px;gap:5px;padding:9px}.grade-hidden-list .grade-management-row{flex-direction:row;align-items:center}}
+
+.grade-title .eyebrow{text-transform:none;font-size:12px;letter-spacing:.04em}
   
     .entry-head.schedule-heading{display:block}.schedule-title-row{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:6px}.schedule-title-row h1{margin:0;min-width:0}.schedule-tools{display:flex;align-items:center;gap:6px;flex:none}.calendar-tool{display:grid;place-items:center;width:38px;height:38px;padding:0;border:1px solid var(--line);border-radius:12px;background:transparent;color:var(--ink);flex:none}.calendar-tool svg{width:20px;height:20px;pointer-events:none}.calendar-tool-add{background:var(--ink);color:white;border-color:var(--ink)}.calendar-tool:hover{opacity:.75}.calendar-tool:focus-visible{outline:2px solid var(--ink);outline-offset:2px}.schedule-heading .page-sub{max-width:none}@media(max-width:380px){.schedule-title-row h1{font-size:clamp(21px,7vw,27px)}.schedule-tools{gap:4px}.calendar-tool{width:34px;height:36px}} 
 .grades-tool{background:#eee7f9;color:#503778;border-color:#e0d5ef}.grades-title{display:flex;align-items:center;gap:10px;min-width:0}.grades-title-row{justify-content:flex-start}.grades-title .calendar-tool{flex:none}

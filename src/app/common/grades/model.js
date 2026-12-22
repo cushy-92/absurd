@@ -118,6 +118,16 @@
       return state;
     }
 
+    function gradeLayoutMove(rows,raw,source,target,after=false){
+      const state=gradeLayoutState(raw);
+      const current=gradeLayoutRows(rows,state).map(row=>row.key);
+      if(source===target||!current.includes(source)||!current.includes(target))return state;
+      const next=current.filter(key=>key!==source);
+      next.splice(next.indexOf(target)+(after?1:0),0,source);
+      const present=new Set(current);
+      state.order=[...next,...state.order.filter(key=>!present.has(key))];
+      return state;
+    }
     function gradeWorkItems(row){
       const seen=new Map();
       return (Array.isArray(row?.items)?row.items:[]).filter(item=>typeof item?.title==='string'&&typeof item.grade==='string').slice(0,15).map(item=>{
