@@ -198,9 +198,15 @@ async function gradeInteractions(page) {
   const automated=page.locator('.grade-analysis-card').filter({hasText:'ОЦТ Авто (тест)'});
   await automated.getByText('77 из 100',{exact:false}).waitFor();
   const legacy=page.locator('.grade-analysis-card').filter({hasText:'Тестовый предмет'});
-  await legacy.getByText('Шкала итоговых баллов неизвестна',{exact:true}).waitFor();
+  await legacy.getByText('Данные СДО',{exact:true}).waitFor();
+  assert.equal(await page.locator('.grade-summary a, .grade-analysis-list a').count(),0);
+  await legacy.getByText('Расчёт итоговой оценки',{exact:true}).click();
+  await legacy.getByText('СДО передал значение без шкалы.',{exact:false}).waitFor();
   const journal=page.locator('.grade-analysis-card').filter({hasText:'Тестовый журнал'});
   await journal.getByText('Журнал: 14/20',{exact:true}).waitFor();
+  await journal.getByText('Баллы журнала',{exact:true}).waitFor();
+  await journal.getByText('Расчёт итоговой оценки',{exact:true}).click();
+  await journal.getByText('Шкала журнала: 0–20.',{exact:false}).waitFor();
   assert.equal(await journal.getByRole('progressbar').getAttribute('aria-valuemax'),'20');
   await journal.getByText('Оценки за работы · 2',{exact:true}).click();
   await journal.getByText('Проверочная 1',{exact:true}).waitFor();

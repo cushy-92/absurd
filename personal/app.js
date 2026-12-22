@@ -464,13 +464,8 @@
       return {base:Math.round(base*100)/100,relative,absolute,min,max,
         enough:min>=61, ambiguous:min<61&&max>=61, gap:Math.max(0,61-min)};
     }
-    const gradePortals={LMS:'lms.spbstu.ru',IBSIB:'dl-ibmst.spbstu.ru',HUM:'dl-hum.spbstu.ru'};
     const gradePortalLabels={LMS:'Общий СДО',IBSIB:'ИБСиБ',HUM:'Гуманитарный'};
     const gradeNumber=n=>new Intl.NumberFormat('ru-RU',{maximumFractionDigits:4}).format(n);
-    const gradeRuleSources=[
-      ['Шкала БСО (п. 5.10)','https://www.spbstu.ru/upload/dmo/regulations_use_point_system.pdf'],
-      ['Правила СИД (раздел 7)','https://www.spbstu.ru/upload/dmo/regulation_sig.pdf']
-    ];
     function gradeRows(){
       if(!polytechGrades||typeof polytechGrades!=='object'||Array.isArray(polytechGrades))return [];
       return Object.entries(polytechGrades).flatMap(([portal,rows])=>Array.isArray(rows)?rows
@@ -482,19 +477,6 @@
       const saved=data.gradeAnalytics;
       const item=saved&&typeof saved==='object'&&!Array.isArray(saved)&&Object.hasOwn(saved,key)?saved[key]:null;
       return item&&typeof item==='object'&&!Array.isArray(item)?item:{};
-    }
-    function gradeSourceLink(raw,portal,paths){
-      try{
-        const u=new URL(raw);
-        if(u.protocol!=='https:'||u.host!==gradePortals[portal]||u.username||u.password||!paths.includes(u.pathname))return '';
-        const ids=u.searchParams.getAll('id');
-        if(ids.length!==1||!/^\d{1,10}$/.test(ids[0]))return '';
-        return u.origin+u.pathname+'?id='+ids[0];
-      }catch{return ''}
-    }
-    function gradeReportLink(row){
-      if(!Number.isSafeInteger(row.courseId)||row.courseId<=0||!gradePortals[row.portal])return '';
-      return 'https://'+gradePortals[row.portal]+'/grade/report/user/index.php?id='+row.courseId;
     }
     const gradeOption=(value,current,title)=>`<option value="${safe(value)}"${value===current?' selected':''}>${safe(title)}</option>`;
     function gradeScoreField(name,title,value,placeholder='0–100',fromSdo=false){
@@ -538,16 +520,11 @@
       const formCount=entries.filter(item=>item.projection.assessment!=='unknown').length;
       const cards=entries.map(({row,rules,projection:p})=>{
         const src={psro:'ПСРО из СДО',manual:'Введено вручную','confirmed-total':'Подтверждён тобой как итог / ПСРО'};
-        const report=gradeReportLink(row);
-        const rulesLinks=(Array.isArray(row.ruleLinks)?row.ruleLinks:[]).slice(0,3).map(link=>{
-          const url=gradeSourceLink(link?.url,row.portal,['/mod/page/view.php','/mod/book/view.php','/mod/resource/view.php']);
-          return url?`<li><a href="${safe(url)}" target="_blank" rel="noopener noreferrer">${safe(link.label||'Правила СДО')}</a></li>`:'';
-        }).filter(Boolean).join('');
         const range=gradeBookRange(row);
         const journalValue=range?gradeNumber(range.score)+'/'+gradeNumber(range.max):null;
-        const value=p.points===null?(journalValue?'Журнал: '+journalValue:'Шкала не указана'):gradeNumber(p.points)+'/100';
+        const value=p.points===null?(journalValue?'Журнал: '+journalValue:row.grade):gradeNumber(p.points)+'/100';
         const badge=p.points===null||p.assessment==='unknown'?'neutral':p.gap===0?'good':'attention';
-        const label=p.points===null?(range?'Баллы журнала · не подтверждён итог':'Шкала итоговых баллов неизвестна'):p.assessment==='unknown'?'Уточни форму аттестации':
+        const label=p.points===null?(range?'Баллы журнала':'Данные СДО'):p.assessment==='unknown'?'Баллы для расчёта':
           p.gap===0?(p.assessment==='pass'?'Порог зачёта достигнут':'90 баллов достигнуты'):`До ${p.assessment==='pass'?'зачёта':'5'}: ${gradeNumber(p.gap)}`;
         const selectedBasis=['manual','confirmed-total'].includes(rules.basis)?rules.basis:'auto';
         const chosenAssessment=['pass','graded'].includes(rules.assessment)?rules.assessment:'unknown';
@@ -558,21 +535,20 @@
           const max=typeof item.max==='number'&&Number.isFinite(item.max)&&item.max>0?' из '+gradeNumber(item.max):'';
           return `<div class="list-item"><div style="min-width:0;overflow-wrap:anywhere">${safe(item.title)}</div><span class="item-meta" style="text-align:right">${measured?safe(gradeNumber(measured.score)+max):safe(item.grade+(item.grade==='Нет оценки'?max:''))}</span></div>`;
         }).join('')}</div><small class="item-meta">«Нет оценки» не означает, что работа не сдана. Показаны доступные записи журнала, не сумма за семестр.</small></details>`:'';
-        const raw=gradePoints(row.grade);
-        const possible=p.points!==null?p.points:p.journal!==null?p.journal:(!row.total&&raw!==null&&raw>5?raw:null);
+        const possible=p.points!==null?p.points:p.journal;
         const hypothetical=possible===null||p.points!==null&&p.assessment!=='unknown'?'':p.assessment==='pass'?
           `До 61: ${gradeNumber(gradeGap(61,possible))}`:p.assessment==='graded'?
           `До 90: ${gradeNumber(gradeGap(90,possible))}`:
           `Если экзамен/диф. зачёт — до 90: ${gradeNumber(gradeGap(90,possible))}; если обычный зачёт — до 61: ${gradeNumber(gradeGap(61,possible))}`;
-        return `<article class="card grade-analysis-card"><div class="grade-analysis-head"><div class="grade-title"><span class="eyebrow">${safe(gradePortalLabels[row.portal]||row.portal)}</span><h2>${safe(row.subject)}</h2><p class="item-meta">Оценка в СДО: <strong>${safe(row.grade)}</strong></p></div><span class="grade-analysis-value">${safe(value)}</span></div>
+        return `<article class="card grade-analysis-card"><div class="grade-analysis-head"><div class="grade-title"><span class="eyebrow">${safe(gradePortalLabels[row.portal]||row.portal)}</span><h2>${safe(row.subject)}</h2><p class="item-meta">Оценка в СДО: <strong>${safe(row.grade)}</strong>${p.assessment!=='unknown'?' · '+(p.assessment==='pass'?'зачёт':'экзамен / диф. зачёт'):''}</p></div><span class="grade-analysis-value">${safe(value)}</span></div>
           <div class="grade-analysis-info"><span class="grade-analysis-badge ${badge}">${safe(label)}</span>${p.points!==null?`<small>${safe(src[p.source]||'')}</small>`:''}</div>
-          ${p.points!==null?`<div class="grade-progress" role="progressbar" aria-label="Накопленные баллы" aria-valuenow="${p.points}" aria-valuemin="0" aria-valuemax="100"><span style="width:${p.points}%"></span>${p.target!==null?`<i style="left:${p.target}%"></i>`:''}</div>`:range?`<div class="grade-progress journal-progress" role="progressbar" aria-label="Баллы по журналу СДО" aria-valuenow="${range.score}" aria-valuemin="${range.min}" aria-valuemax="${range.max}"><span style="width:${(range.score-range.min)/(range.max-range.min)*100}%;background:#c9b9e8"></span></div><p class="item-meta">Диапазон текущего журнала: ${gradeNumber(range.min)}–${gradeNumber(range.max)}. Это не обязательно итог за семестр.</p>`:''}
+          ${p.points!==null?`<div class="grade-progress" role="progressbar" aria-label="Накопленные баллы" aria-valuenow="${p.points}" aria-valuemin="0" aria-valuemax="100"><span style="width:${p.points}%"></span>${p.target!==null?`<i style="left:${p.target}%"></i>`:''}</div>`:range?`<div class="grade-progress journal-progress" role="progressbar" aria-label="Баллы по журналу СДО" aria-valuenow="${range.score}" aria-valuemin="${range.min}" aria-valuemax="${range.max}"><span style="width:${(range.score-range.min)/(range.max-range.min)*100}%;background:#c9b9e8"></span></div>`:''}
           ${gradeLabel?`<p class="item-meta">${safe(gradeLabel)}. Не итоговая ведомость.</p>`:''}
-          ${hypothetical?`<p class="grade-whatif">${p.points===null?'Условно, если цифра СДО — действительно ПСРО / 100: ':'ПСРО есть, форма ещё не определена: '}${safe(hypothetical)}. Это не подтверждённая итоговая оценка.</p>`:''}
           ${p.projected!==null&&p.projectedGrade!==null?`<p class="grade-whatif">Если добавить ${gradeNumber(gradePoints(rules.extra))} баллов: ${gradeNumber(p.projected)}/100 · ${safe(p.projectedGrade)}</p>`:''}
-          ${report||rulesLinks?`<div class="grade-source">${report?`<a href="${safe(report)}" target="_blank" rel="noopener noreferrer">Журнал СДО ↗</a>`:''}${rulesLinks?`<ul>${rulesLinks}</ul>`:''}</div>`:''}
           ${itemsCard}
-          <details class="grade-settings"><summary>Уточнить правила и смоделировать результат</summary>
+          <details class="grade-settings"><summary>Расчёт итоговой оценки</summary>
+            ${p.points===null?`<p class="item-meta">${range?`Шкала журнала: ${gradeNumber(range.min)}–${gradeNumber(range.max)}.`:'СДО передал значение без шкалы.'} Итоговые баллы ПСРО отдельно не переданы.</p>`:''}
+            ${hypothetical?`<p class="grade-whatif">${p.points===null?'Если баллы журнала соответствуют ПСРО: ':'При выборе формы аттестации: '}${safe(hypothetical)}. Это прогноз, не оценка из ведомости.</p>`:''}
             <form data-grade-config="${safe(row.key)}" class="grade-rule-fields">
               ${['pass','graded'].includes(row.assessment)?`<p class="item-meta">Форма аттестации ${row.assessmentSource==='schedule'?'по расписанию Политеха':'из СДО'}: ${row.assessment==='pass'?'зачёт':'экзамен / диф. зачёт'}.</p>`:`<label class="field">Форма аттестации<select name="assessment">${gradeOption('unknown',chosenAssessment,'Не подтверждена')}${gradeOption('graded',chosenAssessment,'Экзамен / дифференцированный зачёт')}${gradeOption('pass',chosenAssessment,'Обычный зачёт')}</select></label>`}
               <label class="field">Какие баллы считать?<select name="basis">${gradeOption('auto',selectedBasis,'Только явный ПСРО из СДО')}${gradeOption('confirmed-total',selectedBasis,'Я подтвердил, что итог СДО — ПСРО / 100')}${gradeOption('manual',selectedBasis,'Ввести подтверждённый итог вручную')}</select></label>
@@ -582,7 +558,7 @@
             </form></details>
           ${digitalCourseCalculator(row,rules)}</article>`;
       }).join('');
-      return `<section class="card grade-summary"><div class="eyebrow">учебная аналитика</div><h2>Успеваемость</h2><div class="grade-summary-grid"><div><strong>${entries.length}</strong><span>предметов в СДО</span></div><div><strong>${journalCount}</strong><span>получена шкала журнала</span></div><div><strong>${formCount}</strong><span>форма аттестации определена</span></div></div><p class="page-sub">По каждому предмету показываем исходные данные, форму аттестации и сколько баллов нужно до соответствующего порога. Итоговая ведомость важнее расчёта.</p>${graded.length?`<details class="grade-settings"><summary>Ориентир для гранта</summary><p class="page-sub">${excellent} из ${graded.length} оценочных дисциплин с подтверждёнными баллами достигли 90. Обычные зачёты не считаются пятёрками; право на грант определяется итоговой ведомостью и условиями программы.</p></details>`:''}<div class="grade-source">${gradeRuleSources.map(([title,url])=>`<a href="${url}" target="_blank" rel="noopener noreferrer">${title} ↗</a>`).join('')}</div></section><div class="grade-analysis-list">${cards}</div>`;
+      return `<section class="card grade-summary"><div class="eyebrow">учебная аналитика</div><h2>Успеваемость</h2><div class="grade-summary-grid"><div><strong>${entries.length}</strong><span>предметов в СДО</span></div><div><strong>${journalCount}</strong><span>известна шкала баллов</span></div><div><strong>${formCount}</strong><span>форма аттестации определена</span></div></div><p class="page-sub">Баллы и оценки за работы из СДО. Расчёт итоговой оценки доступен внутри предмета.</p>${graded.length?`<details class="grade-settings"><summary>Ориентир для гранта</summary><p class="page-sub">${excellent} из ${graded.length} оценочных дисциплин с подтверждёнными баллами достигли 90. Обычные зачёты не считаются пятёрками; право на грант определяется итоговой ведомостью и условиями программы.</p></details>`:''}</section><div class="grade-analysis-list">${cards}</div>`;
 
     }
     document.addEventListener('submit',event=>{
@@ -988,7 +964,7 @@
     function updateOfflineReady(){
       const label=$('#offlineReady');
       if(!label)return;
-      const ready=!offlineMode()&&navigator.serviceWorker?.controller?.scriptURL===new URL('./offline-worker.js?v=32',location.href).href&&window.absurdState?.readCached()?.exists;
+      const ready=!offlineMode()&&navigator.serviceWorker?.controller?.scriptURL===new URL('./offline-worker.js?v=33',location.href).href&&window.absurdState?.readCached()?.exists;
       label.hidden=!ready;
       if(ready)label.textContent='Офлайн-копия готова на этом устройстве';
     }
@@ -1009,7 +985,7 @@
     bind();
     renderSafe();
     updateOfflineNotice();
-    if('serviceWorker' in navigator&&!offlineMode()) navigator.serviceWorker.register('./offline-worker.js?v=32').catch(()=>{});
+    if('serviceWorker' in navigator&&!offlineMode()) navigator.serviceWorker.register('./offline-worker.js?v=33').catch(()=>{});
     const calendarClock=()=>todayISO()+':'+[...data.events,...ruzLessons].map(event=>Number(eventTimePassed(event))).join('')+':'+[...data.deadlines,...botDeadlines()].map(deadline=>deadlineStatus(deadline)).join('|');
     let lastCalendarClock=calendarClock();
     function refreshCalendarClock(){
