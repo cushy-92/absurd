@@ -52,7 +52,7 @@
       const confirmed=settings.basis==='confirmed-total'?(row?.total?journal:gradePoints(row?.grade)):null;
       const source=settings.basis==='manual'&&manual!==null?'manual':psro!==null?'psro':confirmed!==null?'confirmed-total':null;
       const points=source==='manual'?manual:source==='psro'?psro:source==='confirmed-total'?confirmed:null;
-      const assessment=['pass','graded'].includes(row?.assessment)?row.assessment:['pass','graded'].includes(settings.assessment)?settings.assessment:'unknown';
+      const assessment=['pass','graded'].includes(settings.assessment)?settings.assessment:['pass','graded'].includes(row?.assessment)?row.assessment:'unknown';
       const target=assessment==='pass'?gradeScale.pass:assessment==='graded'?gradeScale.excellent:null;
       const extra=gradePoints(settings.extra);
       const projected=points===null||extra===null?null:Math.min(100,Math.round((points+extra)*10000)/10000);
@@ -63,6 +63,15 @@
     }
     function isDigitalTechnologyCourse(subject){
       return typeof subject==='string'&&(/(?:^|[^а-яё])основы\s+цифровых\s+технологий(?:$|[^а-яё])/i.test(subject)||/^ОЦТ(?:$|[^а-яё])/i.test(subject.trim()));
+    }
+    function gradeJournalForecast(row,settings={}){
+      const actual=gradeProjection(row,settings);
+      // A raw grade or a non-100-point journal is not a university PSRO.
+      // The ОЦТ-specific formula is handled separately, never replaced by a generic estimate.
+      if(actual.points!==null||actual.journal===null||actual.assessment==='unknown'||isDigitalTechnologyCourse(row?.subject))return null;
+      const hypothetical=gradeProjection(row,{...settings,basis:'confirmed-total'});
+      return {points:hypothetical.points,assessment:hypothetical.assessment,current:hypothetical.current,
+        projected:hypothetical.projected,projectedGrade:hypothetical.projectedGrade};
     }
     function weightedCreditProjection(input){
       const test1=gradePoints(input.test1),test2=gradePoints(input.test2),other=gradePoints(input.other);

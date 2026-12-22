@@ -266,4 +266,8 @@
 .grade-management-actions .button{min-height:36px;font-size:13px;padding:6px 10px}
 .grade-management-actions button:disabled{opacity:.35;cursor:default}
 @media(max-width:470px){.grade-management-row{flex-direction:column;align-items:stretch;gap:7px}.grade-management-actions{justify-content:flex-end}}
+
+.grade-forecast{margin:12px 0;padding:12px 14px;border:1px solid var(--line);border-radius:11px;background:#f4f4f0;display:grid;gap:4px}
+.grade-forecast strong{font-size:16px;line-height:1.35;color:var(--ink)}.grade-forecast span{font-size:13px;color:var(--muted);line-height:1.4}
+.grade-correction-actions{display:flex;flex-wrap:wrap;gap:8px}.grade-correction-actions button{flex:1;min-width:140px;padding:10px;font-size:13px}
   

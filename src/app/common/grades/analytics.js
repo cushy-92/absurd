@@ -84,7 +84,8 @@
       const journalCount=entries.filter(item=>gradeBookRange(item.row)!==null||item.projection.points!==null).length;
       const formCount=entries.filter(item=>item.projection.assessment!=='unknown').length;
       const cards=entries.map(({row,rules,projection:p})=>{
-        const src={psro:'ПСРО из СДО',manual:'Введено вручную','confirmed-total':'Подтверждён тобой как итог / ПСРО'};
+        const src={psro:'ПСРО из СДО',manual:'Твой итоговый балл','confirmed-total':'Подтверждён тобой как итог / ПСРО'};
+        const estimate=gradeJournalForecast(row,rules);
         const range=gradeBookRange(row);
         const journalValue=range?gradeNumber(range.score)+'/'+gradeNumber(range.max):null;
         const missing=!row.grade.trim()||['-','–','—','Нет итогового балла'].includes(row.grade.trim());
@@ -94,7 +95,10 @@
           p.gap===0?(p.assessment==='pass'?'Порог зачёта достигнут':'90 баллов достигнуты'):`До ${p.assessment==='pass'?'зачёта':'5'}: ${gradeNumber(p.gap)}`;
         const selectedBasis=['manual','confirmed-total'].includes(rules.basis)?rules.basis:'auto';
         const chosenAssessment=['pass','graded'].includes(rules.assessment)?rules.assessment:'unknown';
-        const gradeLabel=typeof p.current==='number'?`Расчётная оценка по набранным баллам: ${p.current}`:p.current?('По баллам: '+p.current):'';
+        const gradeLabel=result=>typeof result==='number'?'Оценка '+result:result==='Зачтено'?'Зачёт':result==='Ниже порога'?'Ниже порога зачёта':'';
+        const result=p.current!==null?p.current:estimate?.current;
+        const predicted=estimate?estimate.projected: p.projected;
+        const predictedGrade=estimate?estimate.projectedGrade:p.projectedGrade;
         const items=Array.isArray(row.items)?row.items.filter(x=>typeof x?.title==='string'&&typeof x.grade==='string').slice(0,15):[];
         const itemsCard=items.length?`<details class="grade-settings"><summary>Оценки за работы · ${items.length}${Number.isSafeInteger(row.itemsCount)&&row.itemsCount>items.length?' из '+row.itemsCount:''}</summary><div class="grade-item-list">${items.map(item=>{
           const measured=gradeBookRange({total:{score:item.score,min:item.min,max:item.max}});
@@ -106,27 +110,39 @@
           `До 61: ${gradeNumber(gradeGap(61,possible))}`:p.assessment==='graded'?
           `До 90: ${gradeNumber(gradeGap(90,possible))}`:
           `Если экзамен/диф. зачёт — до 90: ${gradeNumber(gradeGap(90,possible))}; если обычный зачёт — до 61: ${gradeNumber(gradeGap(61,possible))}`;
-        return `<article class="card grade-analysis-card"><div class="grade-analysis-head"><div class="grade-title"><span class="eyebrow">${safe(gradePortalLabels[row.portal]||row.portal)}</span><h2>${safe(row.subject)}</h2><p class="grade-course-meta">Оценка в СДО: <strong>${safe(missing?'—':row.grade)}</strong>${p.assessment!=='unknown'?' · '+(p.assessment==='pass'?'зачёт':'экзамен / диф. зачёт'):''}</p></div><span class="grade-analysis-value${missing&&!range&&p.points===null?' empty-score':''}">${safe(value)}</span></div>
+        return `<article class="card grade-analysis-card"><div class="grade-analysis-head"><div class="grade-title"><span class="eyebrow">${safe(gradePortalLabels[row.portal]||row.portal)}</span><h2>${safe(row.subject)}</h2><p class="grade-course-meta">Оценка в СДО: <strong>${safe(missing?'—':row.grade)}</strong>${p.assessment!=='unknown'?' · '+(p.assessment==='pass'?'зачёт':'экзамен / диф. зачёт')+(['pass','graded'].includes(rules.assessment)?' (вручную)':''):''}</p></div><span class="grade-analysis-value${missing&&!range&&p.points===null?' empty-score':''}">${safe(value)}</span></div>
           <div class="grade-analysis-info"><span class="grade-analysis-badge ${badge}">${safe(label)}</span>${p.points!==null?`<small>${safe(src[p.source]||'')}</small>`:''}</div>
           ${p.points!==null?`<div class="grade-progress" role="progressbar" aria-label="Накопленные баллы" aria-valuenow="${p.points}" aria-valuemin="0" aria-valuemax="100"><span style="width:${p.points}%"></span>${p.target!==null?`<i style="left:${p.target}%"></i>`:''}</div>`:range?`<div class="grade-progress journal-progress" role="progressbar" aria-label="Баллы по журналу СДО" aria-valuenow="${range.score}" aria-valuemin="${range.min}" aria-valuemax="${range.max}"><span style="width:${(range.score-range.min)/(range.max-range.min)*100}%;background:#c9b9e8"></span></div>`:''}
-          ${gradeLabel?`<p class="item-meta">${safe(gradeLabel)}. Не итоговая ведомость.</p>`:''}
-          ${p.projected!==null&&p.projectedGrade!==null?`<p class="grade-whatif">Если добавить ${gradeNumber(gradePoints(rules.extra))} баллов: ${gradeNumber(p.projected)}/100 · ${safe(p.projectedGrade)}</p>`:''}
+          ${gradeLabel(result)?`<div class="grade-forecast"><strong>${estimate?'Предварительный прогноз':'Расчёт по баллам'}: ${safe(gradeLabel(result))}</strong><span>${estimate?'Если баллы журнала совпадают с итоговой шкалой ПСРО.':'Не итоговая ведомость.'}</span></div>`:''}
+          ${predicted!==null&&predictedGrade!==null&&predicted!==undefined&&predictedGrade!==undefined?`<p class="grade-whatif">Если добавить ${gradeNumber(gradePoints(rules.extra))} баллов: ${gradeNumber(predicted)}/100 · ${safe(predictedGrade)}</p>`:''}
           ${itemsCard}
-          <details class="grade-settings"><summary>Расчёт итоговой оценки</summary>
-            ${p.points===null?`<p class="item-meta">${range?`Шкала журнала: ${gradeNumber(range.min)}–${gradeNumber(range.max)}.`:missing?'СДО пока не передал итоговый балл.':'СДО передал значение без шкалы.'} Итоговые баллы ПСРО отдельно не переданы.</p>`:''}
+          <details class="grade-settings"><summary>Расчёт и корректировка итоговой оценки</summary>
+            ${p.points===null?`<p class="item-meta">${range?`Шкала журнала: ${gradeNumber(range.min)}–${gradeNumber(range.max)}.`:missing?'СДО пока не передал итоговый балл.':'СДО передал значение без шкалы.'} Итоговые баллы ПСРО отдельно не переданы.${!estimate?' Для точного расчёта нужны итог из 100 и правила предмета.':''}</p>`:''}
             ${hypothetical?`<p class="grade-whatif">${p.points===null?'Если баллы журнала соответствуют ПСРО: ':'При выборе формы аттестации: '}${safe(hypothetical)}. Это прогноз, не оценка из ведомости.</p>`:''}
             <form data-grade-config="${safe(row.key)}" class="grade-rule-fields">
-              ${['pass','graded'].includes(row.assessment)?`<p class="item-meta">Форма аттестации ${row.assessmentSource==='schedule'?'по расписанию Политеха':'из СДО'}: ${row.assessment==='pass'?'зачёт':'экзамен / диф. зачёт'}.</p>`:`<label class="field">Форма аттестации<select name="assessment">${gradeOption('unknown',chosenAssessment,'Не подтверждена')}${gradeOption('graded',chosenAssessment,'Экзамен / дифференцированный зачёт')}${gradeOption('pass',chosenAssessment,'Обычный зачёт')}</select></label>`}
-              <label class="field">Какие баллы считать?<select name="basis">${gradeOption('auto',selectedBasis,'Только явный ПСРО из СДО')}${gradeOption('confirmed-total',selectedBasis,'Я подтвердил, что итог СДО — ПСРО / 100')}${gradeOption('manual',selectedBasis,'Ввести подтверждённый итог вручную')}</select></label>
-              <div class="grade-field-grid">${gradeScoreField('manualPoints','Подтверждённые баллы',rules.manualPoints)}${gradeScoreField('extra','План дополнительных баллов',rules.extra)}</div>
+              ${['pass','graded'].includes(row.assessment)?`<p class="item-meta">Автоматически определено ${row.assessmentSource==='schedule'?'по расписанию Политеха':'из СДО'}: ${row.assessment==='pass'?'зачёт':'экзамен / диф. зачёт'}.</p>`:''}
+              <label class="field">Форма аттестации<select name="assessment">${gradeOption('unknown',chosenAssessment,'Автоматически')}${gradeOption('graded',chosenAssessment,'Экзамен / дифференцированный зачёт')}${gradeOption('pass',chosenAssessment,'Обычный зачёт')}</select></label>
+              <label class="field">Режим расчёта<select name="basis">${gradeOption('auto',selectedBasis,'Автоматически по данным СДО')}${gradeOption('confirmed-total',selectedBasis,'Баллы журнала точно равны ПСРО / 100')}${gradeOption('manual',selectedBasis,'Мой итоговый балл из 100')}</select></label>
+              <div class="grade-field-grid">${gradeScoreField('manualPoints','Свой итоговый балл',rules.manualPoints)}${gradeScoreField('extra','План дополнительных баллов',rules.extra)}</div>
               <p class="item-meta">90 — ориентир для пятёрки, 61 — для зачёта. Минимум на экзамене и обязательные работы могут изменить итог. Прогноз является сценарным расчётом, а не гарантией.</p>
-              <button type="submit" class="button small" data-grade-save ${!cloudReady||offlineMode()?'disabled':''}>Сохранить</button>
+              <div class="grade-correction-actions"><button type="submit" class="button small" data-grade-save ${!cloudReady||offlineMode()?'disabled':''}>Сохранить расчёт</button><button type="button" class="button ghost small" data-grade-reset="${safe(row.key)}" ${!cloudReady||offlineMode()?'disabled':''}>Вернуть автоматический</button></div>
             </form></details>
           ${digitalCourseCalculator(row,rules)}</article>`;
       }).join('');
       return `<section class="card grade-summary"><div class="eyebrow">учебная аналитика</div><h2>Успеваемость</h2><div class="grade-summary-grid"><div><strong>${entries.length}</strong><span>предметов показано</span></div><div><strong>${journalCount}</strong><span>известна шкала баллов</span></div><div><strong>${formCount}</strong><span>форма аттестации определена</span></div></div><p class="page-sub">Баллы и оценки за работы из СДО. Расчёт итоговой оценки доступен внутри предмета.</p>${graded.length?`<details class="grade-settings"><summary>Ориентир для гранта</summary><p class="page-sub">${excellent} из ${graded.length} оценочных дисциплин с подтверждёнными баллами достигли 90. Обычные зачёты не считаются пятёрками; право на грант определяется итоговой ведомостью и условиями программы.</p></details>`:''}</section><div class="grade-analysis-list">${cards}</div>`;
 
     }
+    document.addEventListener('click',event=>{
+      const button=event.target.closest('[data-grade-reset]');
+      if(!button||!cloudReady||offlineMode()||button.disabled)return;
+      const key=button.dataset.gradeReset;
+      if(!gradeRows().some(row=>row.key===key))return;
+      const previous=gradeConfig(key);
+      data.gradeAnalytics={...data.gradeAnalytics,[key]:{...previous,basis:'auto',assessment:'unknown',manualPoints:null,extra:null}};
+      save();
+      const replacement=[...document.querySelectorAll('form[data-grade-config]')].find(el=>el.dataset.gradeConfig===key);
+      if(replacement)replacement.closest('details').open=true;
+    });
     document.addEventListener('submit',event=>{
       const form=event.target;
       const key=form.dataset?.gradeConfig||form.dataset?.gradeOct;

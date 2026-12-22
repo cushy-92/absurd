@@ -84,6 +84,11 @@ test('actual journal range shown without assuming 100 point total',[common+'grad
 test('grade ordering, hidden courses, new courses and restoration',[common+'grades/model.js'],'const rows=[{key:"a",subject:"А"},{key:"b",subject:"Б"},{key:"c",subject:"В"}];',
 '(()=>{let pref=gradeLayoutChange(rows,{},"b","up");pref=gradeLayoutChange(rows,pref,"a","hide");const hidden=gradeVisibleRows(rows,pref).map(r=>r.key);const fresh=gradeVisibleRows([...rows,{key:"d",subject:"Г"}],pref).map(r=>r.key);pref=gradeLayoutChange(rows,pref,"a","show");return {hidden,fresh,restored:gradeVisibleRows(rows,pref).map(r=>r.key)}})()',
 {hidden:["b","c"],fresh:["b","c","d"],restored:["b","a","c"]});
+test('automatic conditional forecast only on a known 100-point scale',[common+'grades/model.js'],'',
+'[gradeJournalForecast({subject:"Химия",assessment:"graded",total:{score:82,min:0,max:100}}),gradeJournalForecast({subject:"Химия",assessment:"graded",total:{score:14,min:0,max:18}}),gradeJournalForecast({subject:"ОЦТ",assessment:"pass",total:{score:70,min:0,max:100}})]',
+[{points:82,assessment:"graded",current:4,projected:null,projectedGrade:null},null,null]);
+test('manual correction overrides detected assessment and source',[common+'grades/model.js'],'',
+'gradeProjection({assessment:"pass",psro:78},{basis:"manual",manualPoints:91,assessment:"graded"}).current',5);
 for (const edition of ['', 'personal/']) {
   const html=read(edition+'index.html');
   const version=html.match(/name="absurd-shell-version" content="(\d+)"/)[1];
