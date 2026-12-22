@@ -21,7 +21,7 @@
       const label=savedAt?new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short'}).format(new Date(savedAt)):'';
       notice.textContent='Нет подключения к интернету · Только просмотр'+(label?' · Копия от '+label:'');
     }
-    const offlineActions='[data-action],[data-import-ics],[data-import-deadlines],[data-toggle-event],[data-delete],[data-goal],[data-event],[data-deadline-check],[data-polytech-done],[data-goal-step],[data-polytech-central-unlink],[data-polytech-unlink],[data-grade-save],#deleteNote';
+    const offlineActions='[data-action],[data-import-ics],[data-import-deadlines],[data-toggle-event],[data-delete],[data-goal],[data-event],[data-deadline-check],[data-polytech-done],[data-goal-step],[data-polytech-central-unlink],[data-polytech-unlink],[data-grade-save],[data-grade-layout],#deleteNote';
     function blockOffline(event){
       event.preventDefault();
       event.stopImmediatePropagation();

@@ -77,3 +77,34 @@
       return {base:Math.round(base*100)/100,relative,absolute,min,max,
         enough:min>=61, ambiguous:min<61&&max>=61, gap:Math.max(0,61-min)};
     }
+
+    // Personal presentation preferences, never changes Moodle data.
+    function gradeLayoutState(raw){
+      const keys=value=>Array.isArray(value)?[...new Set(value.filter(x=>typeof x==='string'&&x.length<=512))].slice(0,2000):[];
+      return {order:keys(raw?.order),hidden:keys(raw?.hidden)};
+    }
+    function gradeLayoutRows(rows,raw){
+      const order=gradeLayoutState(raw).order;
+      const rank=new Map(order.map((key,index)=>[key,index]));
+      return [...rows].sort((a,b)=>(rank.get(a.key)??Infinity)-(rank.get(b.key)??Infinity)||a.subject.localeCompare(b.subject,'ru'));
+    }
+    function gradeVisibleRows(rows,raw){
+      const hidden=new Set(gradeLayoutState(raw).hidden);
+      return gradeLayoutRows(rows,raw).filter(row=>!hidden.has(row.key));
+    }
+    function gradeLayoutChange(rows,raw,key,action){
+      const state=gradeLayoutState(raw);
+      const current=gradeLayoutRows(rows,raw).map(row=>row.key);
+      const index=current.indexOf(key);
+      if(index<0)return state;
+      if(action==='hide')state.hidden=[...new Set([...state.hidden,key])];
+      else if(action==='show')state.hidden=state.hidden.filter(x=>x!==key);
+      else if(action==='up'||action==='down'){
+        const target=index+(action==='up'?-1:1);
+        if(target<0||target>=current.length)return state;
+        [current[index],current[target]]=[current[target],current[index]];
+        const present=new Set(current);
+        state.order=[...current,...state.order.filter(x=>!present.has(x))];
+      }
+      return state;
+    }

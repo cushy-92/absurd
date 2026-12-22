@@ -81,6 +81,9 @@ test('different discipline suffix not confused with assessment',[common+'grades/
 test('actual journal range shown without assuming 100 point total',[common+'grades/model.js'],'',
 '[gradeBookRange({total:{score:14,min:0,max:20}}),gradeBookTotal({total:{score:14,min:0,max:20}}),gradeProjection({grade:"14",total:{score:14,min:0,max:20}}).points]',
 [{score:14,min:0,max:20},null,null]);
+test('grade ordering, hidden courses, new courses and restoration',[common+'grades/model.js'],'const rows=[{key:"a",subject:"А"},{key:"b",subject:"Б"},{key:"c",subject:"В"}];',
+'(()=>{let pref=gradeLayoutChange(rows,{},"b","up");pref=gradeLayoutChange(rows,pref,"a","hide");const hidden=gradeVisibleRows(rows,pref).map(r=>r.key);const fresh=gradeVisibleRows([...rows,{key:"d",subject:"Г"}],pref).map(r=>r.key);pref=gradeLayoutChange(rows,pref,"a","show");return {hidden,fresh,restored:gradeVisibleRows(rows,pref).map(r=>r.key)}})()',
+{hidden:["b","c"],fresh:["b","c","d"],restored:["b","a","c"]});
 for (const edition of ['', 'personal/']) {
   const html=read(edition+'index.html');
   const version=html.match(/name="absurd-shell-version" content="(\d+)"/)[1];
