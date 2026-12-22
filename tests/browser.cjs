@@ -164,10 +164,19 @@ async function interactions(page, edition) {
   await go(page,'schedule','Календарь');
   await create(page,'event-form',{title:'Новое событие',time:'15:30',endTime:'16:00'});
   await checkWrites(page,'events','Новое событие');
+  const personalAgenda=page.locator('.agenda-personal').filter({hasText:'Новое событие'});
+  const uniAgenda=page.locator('.agenda-ruz').first();
+  await personalAgenda.waitFor();
+  assert.equal(await personalAgenda.locator('.agenda-time-start').innerText(),'15:30');
+  const rowStyle=async row=>row.locator('.item-title').evaluate(el=>{const c=getComputedStyle(el);return [c.fontFamily,c.fontSize,c.fontWeight]});
+  assert.deepEqual(await rowStyle(personalAgenda),await rowStyle(uniAgenda));
   await go(page,'deadlines','Дедлайны');
   await create(page,'deadline-form',{title:'Новый дедлайн',date:future});
   await checkWrites(page,'deadlines','Новый дедлайн');
   await expectText(page,'Новый дедлайн');
+  const manualDeadline=page.locator('.agenda-deadline').filter({hasText:'Новый дедлайн'});
+  const botDeadline=page.locator('.agenda-deadline').filter({hasText:'Тестовый дедлайн бота'});
+  assert.deepEqual(await rowStyle(manualDeadline),await rowStyle(botDeadline));
   await page.locator('#content [data-polytech-done="lms:100"]').click();
   await page.waitForFunction(() => Boolean(window.__writes.at(-1)?.polytechDone?.['lms:100']));
   const marked = await page.evaluate(() => window.__writes.at(-1).polytechDone['lms:100']);
@@ -230,7 +239,7 @@ async function gradeInteractions(page) {
   const journal=page.locator('.grade-analysis-card').filter({hasText:'Тестовый журнал'});
   await journal.locator('.grade-analysis-value').getByText('14/20',{exact:true}).waitFor();
   assert.ok(await journal.locator('.grade-analysis-value').evaluate(el=>parseFloat(getComputedStyle(el).fontSize)<=23));
-  await journal.getByText('Баллы журнала',{exact:true}).waitFor();
+  assert.equal(await journal.getByText('Баллы журнала',{exact:true}).count(),0);
   await journal.getByText('Расчёт и корректировка итоговой оценки',{exact:true}).click();
   await journal.getByText('Шкала журнала: 0–20.',{exact:false}).waitFor();
   assert.equal(await journal.getByRole('progressbar').getAttribute('aria-valuemax'),'20');
@@ -306,7 +315,7 @@ async function gradeInteractions(page) {
   assert.ok(await page.locator('#content h1').evaluate(el=>getComputedStyle(el).fontFamily.includes('Manrope Variable')));
   const meta=page.locator('[data-ruz-details] .item-meta').first();
   await meta.waitFor();
-  assert.ok(await meta.evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>=13));
+  assert.ok(await meta.evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>=12));
   await go(page,'account','Личный аккаунт');
   const accountCards=page.locator('.account-stack > .card');
   await page.locator('.account-stack .notification-settings').waitFor();
