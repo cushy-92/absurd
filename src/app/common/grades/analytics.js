@@ -141,7 +141,7 @@
       const message=!result?'Заполни недостающие оценки и статус репозитория.':
         result.ambiguous?`<strong>${result.min}–${result.max}/100</strong> · разные трактовки надбавки дают разные результаты. Уточни у преподавателя.`:
         `<strong>${result.relative}/100</strong>${result.relative!==result.absolute?` · при трактовке надбавки как 10 баллов: ${result.absolute}/100`:''} · ${result.enough?'По баллам зачёт возможен':`До 61: ${result.gap} балл(ов)`}${!mandatory?' · выполнение всех обязательных работ не подтверждено':''}.`;
-      return `<details class="grade-settings grade-oct" ${enabled?'open':''}><summary>ОЦТ · специальный калькулятор зачёта</summary>
+      return `<details class="grade-settings grade-oct"><summary>ОЦТ · специальный калькулятор зачёта</summary>
         <p class="page-sub">Прогноз: 80% среднего КР + 20% «Прочего» с поправкой за репозиторий.</p>
         <form data-grade-oct="${safe(row.key)}" class="grade-rule-fields">
           <label class="grade-check-label"><input type="checkbox" name="enabled" ${enabled?'checked':''}> Использовать указанную формулу ОЦТ</label>
@@ -180,7 +180,7 @@
       const enabled=config.graphics?.enabled!==false;
       const result=enabled?graphicsWeightedProjection(values):null;
       const forecast=graphicsForecast(row,config);
-      return `<details class="grade-settings grade-graphics" ${result!==null?'open':''}><summary>Инженерная графика · специальный калькулятор</summary>
+      return `<details class="grade-settings grade-graphics"><summary>Инженерная графика · специальный калькулятор</summary>
         <p class="page-sub">Прогноз по таблице инжграфа от 19.12.</p>
         <form data-grade-graphics="${safe(row.key)}" class="grade-rule-fields">
           <label class="grade-check-label"><input type="checkbox" name="enabled" ${enabled?'checked':''}> Использовать формулу инжграфа</label>

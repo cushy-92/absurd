@@ -221,8 +221,12 @@ async function gradeInteractions(page) {
   await oct.getByText('77/100',{exact:false}).waitFor();
   await page.waitForFunction(()=>Object.values(window.__writes.at(-1)?.gradeAnalytics||{}).some(x=>x.oct?.repository==='uploaded'));
   const automated=page.locator('.grade-analysis-card').filter({hasText:'ОЦТ Авто (тест)'});
+  assert.equal(await automated.locator('.grade-oct').evaluate(el=>el.open),false);
+  await automated.locator('.grade-oct summary').click();
   await automated.getByText('77/100',{exact:false}).waitFor();
   const graphics=page.locator('.grade-analysis-card').filter({hasText:'Инженерная графика (тест)'});
+  assert.equal(await graphics.locator('.grade-graphics').evaluate(el=>el.open),false);
+  await graphics.locator('.grade-graphics summary').click();
   const graphicsForm=graphics.locator('form[data-grade-graphics]');
   await graphicsForm.locator('input[name="practice1"]').waitFor();
   assert.equal(await graphicsForm.locator('input[name="practice1"]').inputValue(),'90');
