@@ -49,9 +49,11 @@ const fixture = {
 const rows = [{key:'lms:100', title:'Тестовый дедлайн бота', date:future, time:'23:59',
   url:'https://lms.spbstu.ru/mod/assign/view.php?id=100', completed:false}];
 const lessons = [{title:'Тестовая пара Политеха', date:today, time:'12:00', endTime:'13:40',
-  type:'Практика', place:'Ауд. 100', group:'Тестовая группа'}];
+  type:'Практика', place:'Ауд. 100', group:'Тестовая группа'},
+  {title:'Тестовая аттестация',date:today,time:'18:00',endTime:'19:00',type:'Зачёт',place:'Ауд. 100',group:'Тестовая группа'}];
 const grades = {LMS:[
   {subject:'Тестовый предмет', grade:'5'},
+  {subject:'Тестовая аттестация (тест)',grade:'65',courseId:126,psro:65},
   {subject:'Тестовый экзамен',grade:'87,50',courseId:123,psro:87.5,assessment:'graded',
     total:{score:87.5,min:0,max:100},ruleLinks:[{label:'Правила СДО',url:'https://lms.spbstu.ru/mod/page/view.php?id=17'}]},
   {subject:'Основы цифровых технологий (тест)',grade:'5',courseId:124,assessment:'pass',components:{test1:80,test2:70,other:50}},
@@ -173,6 +175,9 @@ async function interactions(page, edition) {
 
 async function gradeInteractions(page) {
   await go(page,'grades','Мои оценки');
+  await page.locator('.grade-summary h2').filter({hasText:'Успеваемость'}).waitFor();
+  const fromSchedule=page.locator('.grade-analysis-card').filter({hasText:'Тестовая аттестация (тест)'});
+  await fromSchedule.getByText('Порог зачёта достигнут',{exact:true}).waitFor();
   const exam=page.locator('.grade-analysis-card').filter({hasText:'Тестовый экзамен'});
   await exam.getByText('До 5: 2,5',{exact:true}).waitFor();
   await exam.locator('summary').first().click();

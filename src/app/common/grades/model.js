@@ -1,5 +1,32 @@
     // University scale applies to confirmed 100-point PSRO/final totals, not any Moodle percentage.
     const gradeScale = { pass:61, good:76, excellent:90 };
+    function gradeAssessmentFromSchedule(subject,lessons){
+      const clean=s=>typeof s==='string'?s.normalize('NFKC').replace(/\s+/g,' ').trim():'';
+      const norm=s=>clean(s).toLowerCase().replace(/ё/g,'е');
+      const original=clean(subject),name=norm(subject);
+      if(!name||!Array.isArray(lessons))return null;
+      const matches=[];
+      for(const lesson of lessons){
+        const title=norm(lesson?.title||lesson?.subject),type=norm(lesson?.type);
+        if(!title)continue;
+        // Exact discipline name, or a suffix that looks like a teacher's name or a course annotation.
+        // Do not match arbitrary subject prefixes such as "История" → "История медицины".
+        const suffix=original.slice(title.length).trim();
+        const annotated=(name.startsWith(title+' ')||name.startsWith(title+'('))&&
+          /^(?:\([^()]{1,100}\)|[А-ЯЁ][а-яё-]+(?: [А-ЯЁ][а-яё-]+){1,2}(?: \([^()]{1,100}\))?)$/.test(suffix);
+        if(name!==title&&!annotated)continue;
+        // Only explicit assessment types from the official timetable, not regular classes or consultations.
+        let assessment=null;
+        if(/^(?:экзамен|дифференцированн(?:ый|ого) зачет|диф\.? зачет|зачет с оценкой)$/.test(type))assessment='graded';
+        else if(type==='зачет')assessment='pass';
+        if(assessment)matches.push({title,assessment});
+      }
+      if(!matches.length)return null;
+      const longest=Math.max(...matches.map(x=>x.title.length));
+      const exact=matches.filter(x=>x.title.length===longest);
+      const names=new Set(exact.map(x=>x.title)),forms=new Set(exact.map(x=>x.assessment));
+      return names.size===1&&forms.size===1?exact[0].assessment:null;
+    }
     function gradePoints(value){
       if(typeof value==='number') return Number.isFinite(value)&&value>=0&&value<=100?value:null;
       if(typeof value!=='string'||!/^\d{1,3}(?:[.,]\d{1,4})?$/.test(value.trim()))return null;
