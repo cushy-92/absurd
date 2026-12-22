@@ -436,3 +436,10 @@ h1,h2,h3,h4,.brandname,.auth-brand,.stat-value,.mini-stat .v,.money-amount,
 @media(max-width:650px){.grade-analysis-side .grade-analysis-value{font-size:18px}}
 /* Scores for individual work use the same understated style, marked or unmarked. */
 .grade-item-score,.grade-item-score.empty-score{font-family:var(--small-font);font-size:15px;font-weight:600;color:var(--muted)}
+
+.account-stack{display:grid;gap:12px;width:100%;max-width:620px;min-width:0}
+.account-stack>.card{width:100%;max-width:none!important;margin:0!important;min-width:0}
+.account-stack .notification-settings{align-items:flex-start}
+.account-stack .notification-settings>div{flex:1;min-width:160px}
+.account-stack .notification-settings .button{flex:none}
+@media(max-width:500px){.account-stack .notification-settings>.button{width:100%}}

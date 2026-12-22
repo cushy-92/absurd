@@ -58,6 +58,7 @@ const grades = {LMS:[
   {subject:'Тестовый журнал',grade:'14',courseId:127,total:{score:14,min:0,max:20},items:[{title:'Проверочная 1',grade:'14',score:14,min:0,max:20},{title:'Проверочная 2',grade:'Нет оценки',min:0,max:10}],itemsCount:2},
   {subject:'Тестовая аттестация (тест)',grade:'65',courseId:126,psro:65,finalResult:'pass'},
   {subject:'Тестовый диф зачёт',grade:'82',courseId:130,assessment:'graded',assessmentKind:'diff',finalResult:'4'},
+  {subject:'Инженерная графика (тест)',grade:'-',courseId:131,assessment:'graded',assessmentKind:'diff',items:[...Array.from({length:6},(_,i)=>({title:'Практика '+(i+1),grade:i<3?'90':'80',score:i<3?90:80,min:0,max:100})),...['Олимпиада','Посещаемость','Контрольная'].map(title=>({title,grade:'100',score:100,min:0,max:100}))]},
   {subject:'Тестовый экзамен',grade:'87,50',courseId:123,psro:87.5,assessment:'graded',assessmentKind:'exam',
     total:{score:87.5,min:0,max:100},ruleLinks:[{label:'Правила СДО',url:'https://lms.spbstu.ru/mod/page/view.php?id=17'}]},
   {subject:'Основы цифровых технологий (тест)',grade:'5',courseId:124,assessment:'pass',components:{test1:80,test2:70,other:50}},
@@ -76,6 +77,7 @@ const mockAuth = `(() => {
     write: async json => { localStorage.setItem("mock-cloud-state",json); window.__writes.push(JSON.parse(json)); },
   };
   window.absurdAuth = {signOut: async () => {}};
+  window.absurdPush = {status:async()=> 'on',enable:async()=>{},disable:async()=>{}};
   window.absurdPolytech = {
     centralUid: ${JSON.stringify(botUid)},
     ownerUid: () => ${JSON.stringify(uid)},
@@ -188,7 +190,7 @@ async function gradeInteractions(page) {
   await page.locator('.grade-summary h2').filter({hasText:'Успеваемость'}).waitFor();
   const summary=page.locator('.grade-summary');
   assert.equal(await summary.locator('.grade-overview-metric').filter({hasText:'Экзамены'}).locator('strong').innerText(),'1');
-  assert.equal(await summary.locator('.grade-overview-metric').filter({hasText:'Диф. зачёты'}).locator('strong').innerText(),'1');
+  assert.equal(await summary.locator('.grade-overview-metric').filter({hasText:'Диф. зачёты'}).locator('strong').innerText(),'2');
   assert.equal(await summary.locator('.grade-status-line.done-result strong').innerText(),'2');
   const fromSchedule=page.locator('.grade-analysis-card').filter({hasText:'Тестовая аттестация (тест)'});
   await fromSchedule.getByText('Порог зачёта достигнут',{exact:true}).waitFor();
@@ -210,6 +212,16 @@ async function gradeInteractions(page) {
   await page.waitForFunction(()=>Object.values(window.__writes.at(-1)?.gradeAnalytics||{}).some(x=>x.oct?.repository==='uploaded'));
   const automated=page.locator('.grade-analysis-card').filter({hasText:'ОЦТ Авто (тест)'});
   await automated.getByText('77/100',{exact:false}).waitFor();
+  const graphics=page.locator('.grade-analysis-card').filter({hasText:'Инженерная графика (тест)'});
+  const graphicsForm=graphics.locator('form[data-grade-graphics]');
+  await graphicsForm.locator('input[name="practice1"]').waitFor();
+  assert.equal(await graphicsForm.locator('input[name="practice1"]').inputValue(),'90');
+  await graphicsForm.locator('input[name="practice1"]').fill('100');
+  await graphicsForm.locator('button[type="submit"]').click();
+  await page.waitForFunction(()=>Object.values(window.__writes.at(-1)?.gradeAnalytics||{}).some(x=>x.graphics?.overrides?.practice1===100));
+  await graphicsForm.getByRole('button',{name:'Вернуть оценки СДО'}).click();
+  assert.equal(await graphicsForm.locator('input[name="practice1"]').inputValue(),'90');
+  assert.equal(await page.getByText('Исходные оценки СДО',{exact:true}).count(),0);
   const legacy=page.locator('.grade-analysis-card').filter({hasText:'Тестовый предмет'});
   assert.equal(await legacy.getByText('Данные СДО',{exact:true}).count(),0);
   assert.equal(await page.locator('.grade-summary a, .grade-analysis-list a').count(),0);
@@ -295,6 +307,12 @@ async function gradeInteractions(page) {
   const meta=page.locator('[data-ruz-details] .item-meta').first();
   await meta.waitFor();
   assert.ok(await meta.evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>=13));
+  await go(page,'account','Личный аккаунт');
+  const accountCards=page.locator('.account-stack > .card');
+  await page.locator('.account-stack .notification-settings').waitFor();
+  const widths=await accountCards.evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().width));
+  assert.ok(widths.length>=3&&widths.every(width=>Math.abs(width-widths[0])<1));
+  assert.ok(await page.locator('.account-stack .notification-settings').evaluate(el=>el.getBoundingClientRect().top-el.previousElementSibling.getBoundingClientRect().bottom>=10));
 
 }
 async function offline(browser,origin) {

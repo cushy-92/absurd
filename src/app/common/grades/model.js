@@ -61,7 +61,7 @@
         }else{
           stats.pending++;
           const p=gradeProjection(row,rules);
-          const current=p.current??gradeJournalForecast(row,rules)?.current;
+          const current=p.current??graphicsForecast(row,rules)?.current??gradeJournalForecast(row,rules)?.current;
           const value=typeof current==='number'?String(current):current==='Зачтено'?'pass':current==='Ниже порога'?'fail':null;
           if(value&&gradeFinalValues.includes(value)){stats.forecast[value]++;stats.forecastCount++}
         }
@@ -106,11 +106,46 @@
     function isDigitalTechnologyCourse(subject){
       return typeof subject==='string'&&(/(?:^|[^а-яё])основы\s+цифровых\s+технологий(?:$|[^а-яё])/i.test(subject)||/^ОЦТ(?:$|[^а-яё])/i.test(subject.trim()));
     }
+    function isEngineeringGraphicsCourse(subject){
+      return typeof subject==='string'&&(/(?:^|[^а-яё])инженерная\s+графика(?:$|[^а-яё])/i.test(subject)||/^Инжграф(?:$|[^а-яё])/i.test(subject.trim()));
+    }
+    const graphicsFields=[['practice1','Практика 1'],['practice2','Практика 2'],['practice3','Практика 3'],['practice4','Практика 4'],['practice5','Практика 5'],['practice6','Практика 6'],['olympiad','Олимпиада'],['attendance','Посещаемость'],['control','Контрольная']];
+    function graphicsSourceValues(row){
+      const found={};
+      for(const item of Array.isArray(row?.items)?row.items:[]){
+        const title=typeof item?.title==='string'?item.title.normalize('NFKC').toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ').trim():'';
+        const practice=title.match(/^(?:для сдачи работ к практике|практика|практическая работа|задание)\s*(?:№\s*)?([1-6])$/);
+        const key=practice?'practice'+practice[1]:/^(?:для сдачи олимпиадных заданий|олимпиада|олимпиадные задания)$/.test(title)?'olympiad':title==='посещаемость'?'attendance':/^(?:контрольная|контрольная работа)$/.test(title)?'control':null;
+        const range=gradeBookRange({total:{score:item.score,min:item.min,max:item.max}});
+        if(key&&range?.min===0&&range.max===100)(found[key]??=[]).push(range.score);
+      }
+      return Object.fromEntries(Object.entries(found).filter(([,v])=>v.length===1).map(([k,v])=>[k,v[0]]));
+    }
+    function graphicsInput(row,settings={}){
+      const auto=graphicsSourceValues(row),manual=settings.graphics?.overrides||{};
+      return {auto,values:Object.fromEntries(graphicsFields.map(([key])=>[key,gradePoints(manual[key])??gradePoints(auto[key])]))};
+    }
+    function graphicsWeightedProjection(values){
+      const scores=Object.fromEntries(graphicsFields.map(([key])=>[key,gradePoints(values[key])]));
+      if(Object.values(scores).some(x=>x===null))return null;
+      const tk1=(scores.practice1+scores.practice2+scores.practice3)*.333*.32857;
+      const tk2=(scores.practice4+scores.practice5+scores.practice6)*.333*.67143;
+      const points=(tk1+tk2)*.66041+scores.olympiad*.1429+scores.attendance*.0714+scores.control*.1143;
+      return Math.round(points*100)/100;
+    }
+    function graphicsForecast(row,settings={}){
+      if(!isEngineeringGraphicsCourse(row?.subject)||settings.graphics?.enabled===false)return null;
+      const points=graphicsWeightedProjection(graphicsInput(row,settings).values);
+      if(points===null)return null;
+      const kind=gradeAssessmentKind(row,settings);
+      const current=kind==='pass'?(points>=61?'Зачтено':'Ниже порога'):kind==='unknown'?null:gradeByPoints(points);
+      return {points,current};
+    }
     function gradeJournalForecast(row,settings={}){
       const actual=gradeProjection(row,settings);
       // A raw grade or a non-100-point journal is not a university PSRO.
       // The ОЦТ-specific formula is handled separately, never replaced by a generic estimate.
-      if(actual.points!==null||actual.journal===null||actual.assessment==='unknown'||isDigitalTechnologyCourse(row?.subject))return null;
+      if(actual.points!==null||actual.journal===null||actual.assessment==='unknown'||isDigitalTechnologyCourse(row?.subject)||isEngineeringGraphicsCourse(row?.subject))return null;
       const hypothetical=gradeProjection(row,{...settings,basis:'confirmed-total'});
       return {points:hypothetical.points,assessment:hypothetical.assessment,current:hypothetical.current,
         projected:hypothetical.projected,projectedGrade:hypothetical.projectedGrade};

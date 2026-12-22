@@ -152,6 +152,31 @@
           <button type="submit" class="button small" data-grade-save ${!cloudReady||offlineMode()?'disabled':''}>Пересчитать и сохранить</button>
         </form></details>`;
     }
+    function graphicsCalculator(row,config){
+      if(!isEngineeringGraphicsCourse(row.subject))return '';
+      const {auto,values}=graphicsInput(row,config);
+      const enabled=config.graphics?.enabled!==false;
+      const result=enabled?graphicsWeightedProjection(values):null;
+      const forecast=graphicsForecast(row,config);
+      return `<details class="grade-settings grade-graphics" ${result!==null?'open':''}><summary>Инженерная графика · специальный калькулятор</summary>
+        <p class="page-sub">По таблице расчёта от 19.12: шесть практик с разным весом, олимпиада, посещаемость и контрольная. Коэффициенты восстановлены по примеру таблицы. Проверь, что она относится к твоему курсу.</p>
+        <form data-grade-graphics="${safe(row.key)}" class="grade-rule-fields">
+          <label class="grade-check-label"><input type="checkbox" name="enabled" ${enabled?'checked':''}> Использовать формулу инжграфа</label>
+          <div class="grade-field-grid">${graphicsFields.map(([key,title])=>gradeScoreField(key,title+(gradePoints(auto[key])!==null&&gradePoints(config.graphics?.overrides?.[key])===null?' · СДО':''),values[key])).join('')}</div>
+          <p class="grade-calc-output" aria-live="polite">${result!==null?`<strong>${gradeNumber(result)}/100</strong>${forecast?.current!==null&&forecast?.current!==undefined?' · '+safe(typeof forecast.current==='number'?'Оценка '+forecast.current:forecast.current):''}`:'Недостающие баллы можно указать здесь.'}</p>
+          <div class="grade-correction-actions"><button type="submit" class="button small" data-grade-save ${!cloudReady||offlineMode()?'disabled':''}>Пересчитать и сохранить</button><button type="button" class="button ghost small" data-grade-graphics-reset="${safe(row.key)}" ${!cloudReady||offlineMode()?'disabled':''}>Вернуть оценки СДО</button></div>
+        </form></details>`;
+    }
+    document.addEventListener('click',event=>{
+      const button=event.target.closest('[data-grade-graphics-reset]');
+      if(!button||button.disabled||!cloudReady||offlineMode())return;
+      const key=button.dataset.gradeGraphicsReset;
+      if(!gradeRows().some(row=>row.key===key))return;
+      data.gradeAnalytics={...data.gradeAnalytics,[key]:{...gradeConfig(key),graphics:{enabled:true,overrides:{}}}};
+      save();
+      const replacement=[...document.querySelectorAll('form[data-grade-graphics]')].find(el=>el.dataset.gradeGraphics===key);
+      if(replacement)replacement.closest('details').open=true;
+    });
     const gradeKindLabel=kind=>({pass:'зачёт',exam:'экзамен',diff:'диф. зачёт',graded:'оценочная аттестация'}[kind]||'');
     const gradeFinalLabel=value=>({pass:'Зачёт',fail:'Не зачтено','5':'5','4':'4','3':'3','2':'2'}[value]||'');
     function gradeOverview(entries,totalRows){
@@ -225,7 +250,7 @@
               <p class="item-meta">90 — ориентир для пятёрки, 61 — для зачёта. Минимум на экзамене и обязательные работы могут изменить итог. Прогноз является сценарным расчётом, а не гарантией.</p>
               <div class="grade-correction-actions"><button type="submit" class="button small" data-grade-save ${!cloudReady||offlineMode()?'disabled':''}>Сохранить расчёт</button><button type="button" class="button ghost small" data-grade-reset="${safe(row.key)}" ${!cloudReady||offlineMode()?'disabled':''}>Вернуть автоматический</button></div>
             </form></details>
-          ${digitalCourseCalculator(row,rules)}</article>`;
+          ${digitalCourseCalculator(row,rules)}${graphicsCalculator(row,rules)}</article>`;
       }).join('');
       return `${gradeOverview(entries,rows.length)}<div class="grade-analysis-list" data-grade-sort-list="course">${cards||empty('Все предметы скрыты','Нужные предметы можно вернуть ниже.')}</div>${gradeHiddenList('course',rows,gradeLayoutState(data.gradeLayout))}`;
 
@@ -244,12 +269,20 @@
     });
     document.addEventListener('submit',event=>{
       const form=event.target;
-      const key=form.dataset?.gradeConfig||form.dataset?.gradeOct;
+      const key=form.dataset?.gradeConfig||form.dataset?.gradeOct||form.dataset?.gradeGraphics;
       if(!key)return;
       event.preventDefault();
       const row=gradeRows().find(row=>row.key===key);
       if(!cloudReady||offlineMode()||!row)return;
       const values=new FormData(form),previous=gradeConfig(key);
+      if(form.dataset.gradeGraphics!==undefined){
+        const auto=graphicsSourceValues(row),overrides={};
+        for(const [name] of graphicsFields){const value=gradePoints(values.get(name));if(value!==null&&value!==gradePoints(auto[name]))overrides[name]=value;}
+        data.gradeAnalytics={...data.gradeAnalytics,[key]:{...previous,graphics:{enabled:values.has('enabled'),overrides}}};save();
+        const replacement=[...document.querySelectorAll('form[data-grade-graphics]')].find(el=>el.dataset.gradeGraphics===key);
+        if(replacement)replacement.closest('details').open=true;
+        return;
+      }
       const component=name=>gradePoints(row.components?.[name])!==null?null:gradePoints(values.get(name));
       const settings=form.dataset.gradeConfig!==undefined?{...previous,
         assessment:['pass','graded','exam','diff'].includes(values.get('assessment'))?values.get('assessment'):'unknown',
