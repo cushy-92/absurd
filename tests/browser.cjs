@@ -148,10 +148,12 @@ async function checkWrites(page, key, title) {
 }
 async function interactions(page, edition) {
   await go(page,'finance','Финансы');
+  assert.equal(await page.getByRole('button',{name:'Добавить доход',exact:true}).innerText(),'+');
   await create(page,'income-form',{title:'Новый доход',amount:'250'});
   await expectText(page,'Новый доход');
   await checkWrites(page,'transactions','Новый доход');
   await page.locator('#content [data-finance-tab="expense"]').click();
+  assert.equal(await page.getByRole('button',{name:'Добавить расход',exact:true}).innerText(),'+');
   await create(page,'expense-form',{title:'Новый расход',amount:'50'});
   await checkWrites(page,'transactions','Новый расход');
   await go(page,'schedule','Календарь');
@@ -166,9 +168,11 @@ async function interactions(page, edition) {
   const marked = await page.evaluate(() => window.__writes.at(-1).polytechDone['lms:100']);
   assert.equal(typeof marked, edition === 'personal/' ? 'number' : 'boolean');
   await go(page,'goals','Цели');
+  assert.equal(await page.getByRole('button',{name:'Новая цель',exact:true}).innerText(),'+');
   await create(page,'goal-form',{title:'Новая цель'});
   await checkWrites(page,'goals','Новая цель');
   await go(page,'dreams','Мечты');
+  assert.equal(await page.getByRole('button',{name:'Записать мечту',exact:true}).innerText(),'+');
   await create(page,'dream-form',{title:'Новая мечта'});
   await checkWrites(page,'dreams','Новая мечта');
   await go(page,'home','В своём ритме.');
@@ -195,10 +199,10 @@ async function gradeInteractions(page) {
   await form.locator('select[name="repository"]').selectOption('uploaded');
   await form.locator('input[name="mandatory"]').check();
   await form.locator('button[type="submit"]').click();
-  await oct.getByText('77 из 100',{exact:false}).waitFor();
+  await oct.getByText('77/100',{exact:false}).waitFor();
   await page.waitForFunction(()=>Object.values(window.__writes.at(-1)?.gradeAnalytics||{}).some(x=>x.oct?.repository==='uploaded'));
   const automated=page.locator('.grade-analysis-card').filter({hasText:'ОЦТ Авто (тест)'});
-  await automated.getByText('77 из 100',{exact:false}).waitFor();
+  await automated.getByText('77/100',{exact:false}).waitFor();
   const legacy=page.locator('.grade-analysis-card').filter({hasText:'Тестовый предмет'});
   await legacy.getByText('Данные СДО',{exact:true}).waitFor();
   assert.equal(await page.locator('.grade-summary a, .grade-analysis-list a').count(),0);
@@ -212,7 +216,8 @@ async function gradeInteractions(page) {
   assert.equal(await journal.getByRole('progressbar').getAttribute('aria-valuemax'),'20');
   await journal.getByText('Оценки за работы · 2',{exact:true}).click();
   await journal.locator('.grade-item-list').getByText('Проверочная 1',{exact:true}).waitFor();
-  const score=journal.getByText('14 из 20',{exact:true});
+  await journal.locator('.grade-item-list').getByText('-/10',{exact:true}).waitFor();
+  const score=journal.getByText('14/20',{exact:true});
   await score.waitFor();
   assert.ok(await score.evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>=17));
   assert.equal(await score.evaluate(el=>getComputedStyle(el).textAlign),'right');

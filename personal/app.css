@@ -290,4 +290,6 @@
 @media(max-width:470px){.grade-control{width:32px;height:32px;padding:4px}.grade-item-list .grade-item-row{grid-template-columns:32px minmax(0,1fr) minmax(0,34%) 32px;gap:5px;padding:9px}.grade-hidden-list .grade-management-row{flex-direction:row;align-items:center}}
 
 .grade-title .eyebrow{text-transform:none;font-size:12px;letter-spacing:.04em}
+
+.button.entry-add{display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;font-size:26px;font-weight:600;line-height:1}
   
