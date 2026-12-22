@@ -33,8 +33,13 @@
       const n=Number(value.trim().replace(',','.'));
       return Number.isFinite(n)&&n>=0&&n<=100?n:null;
     }
-    function gradeBookTotal(row){
+    function gradeBookRange(row){
       const t=row?.total;
+      if(!t||![t.score,t.min,t.max].every(n=>typeof n==='number'&&Number.isFinite(n))||t.min<0||t.max<=t.min||t.max>1000||t.score<t.min||t.score>t.max)return null;
+      return {score:t.score,min:t.min,max:t.max};
+    }
+    function gradeBookTotal(row){
+      const t=gradeBookRange(row);
       return t&&t.min===0&&t.max===100?gradePoints(t.score):null;
     }
     function gradeGap(target,score){return Math.max(0,Math.round((target-score)*10000)/10000)}
