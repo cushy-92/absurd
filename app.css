@@ -290,6 +290,8 @@
 @media(max-width:470px){.grade-control{width:32px;height:32px;padding:4px}.grade-item-list .grade-item-row{grid-template-columns:32px minmax(0,1fr) minmax(0,34%) 32px;gap:5px;padding:9px}.grade-hidden-list .grade-management-row{flex-direction:row;align-items:center}}
 
 .grade-title .eyebrow{text-transform:none;font-size:12px;letter-spacing:.04em}
+
+.button.entry-add{display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;font-size:26px;font-weight:600;line-height:1}
   
     .entry-head.schedule-heading{display:block}.schedule-title-row{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:6px}.schedule-title-row h1{margin:0;min-width:0}.schedule-tools{display:flex;align-items:center;gap:6px;flex:none}.calendar-tool{display:grid;place-items:center;width:38px;height:38px;padding:0;border:1px solid var(--line);border-radius:12px;background:transparent;color:var(--ink);flex:none}.calendar-tool svg{width:20px;height:20px;pointer-events:none}.calendar-tool-add{background:var(--ink);color:white;border-color:var(--ink)}.calendar-tool:hover{opacity:.75}.calendar-tool:focus-visible{outline:2px solid var(--ink);outline-offset:2px}.schedule-heading .page-sub{max-width:none}@media(max-width:380px){.schedule-title-row h1{font-size:clamp(21px,7vw,27px)}.schedule-tools{gap:4px}.calendar-tool{width:34px;height:36px}} 
 .grades-tool{background:#eee7f9;color:#503778;border-color:#e0d5ef}.grades-title{display:flex;align-items:center;gap:10px;min-width:0}.grades-title-row{justify-content:flex-start}.grades-title .calendar-tool{flex:none}

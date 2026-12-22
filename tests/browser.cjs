@@ -148,10 +148,12 @@ async function checkWrites(page, key, title) {
 }
 async function interactions(page, edition) {
   await go(page,'finance','Финансы');
+  assert.equal(await page.getByRole('button',{name:'Добавить доход',exact:true}).innerText(),'+');
   await create(page,'income-form',{title:'Новый доход',amount:'250'});
   await expectText(page,'Новый доход');
   await checkWrites(page,'transactions','Новый доход');
   await page.locator('#content [data-finance-tab="expense"]').click();
+  assert.equal(await page.getByRole('button',{name:'Добавить расход',exact:true}).innerText(),'+');
   await create(page,'expense-form',{title:'Новый расход',amount:'50'});
   await checkWrites(page,'transactions','Новый расход');
   await go(page,'schedule','Календарь');
@@ -166,9 +168,11 @@ async function interactions(page, edition) {
   const marked = await page.evaluate(() => window.__writes.at(-1).polytechDone['lms:100']);
   assert.equal(typeof marked, edition === 'personal/' ? 'number' : 'boolean');
   await go(page,'goals','Цели');
+  assert.equal(await page.getByRole('button',{name:'Новая цель',exact:true}).innerText(),'+');
   await create(page,'goal-form',{title:'Новая цель'});
   await checkWrites(page,'goals','Новая цель');
   await go(page,'dreams','Мечты');
+  assert.equal(await page.getByRole('button',{name:'Записать мечту',exact:true}).innerText(),'+');
   await create(page,'dream-form',{title:'Новая мечта'});
   await checkWrites(page,'dreams','Новая мечта');
   await go(page,'home','В своём ритме.');
