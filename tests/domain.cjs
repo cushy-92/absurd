@@ -99,6 +99,10 @@ test('engineering graphics weighted model and incomplete inputs',[common+'grades
 '[graphicsWeightedProjection(v),graphicsWeightedProjection({...v,practice4:null})]',[87.81,null]);
 test('engineering graphics automatic sources and manual corrections',[common+'grades/model.js'],'const row={subject:"Инженерная графика",items:[{title:"Для сдачи работ к практике 1",grade:"80",score:80,min:0,max:100},{title:"Задание 6",grade:"95",score:95,min:0,max:100},{title:"Посещаемость",grade:"50",score:50,min:0,max:50}]};',
 '[graphicsSourceValues(row),graphicsInput(row,{graphics:{overrides:{practice1:92}}}).values.practice1]',[{practice1:80,practice6:95},92]);
+test('source-driven weighting, corrections and unknown-score range',[common+'grades/model.js'],'const row={assessment:"graded",weightedRule:{source:"course-rule",terms:[{title:"A",weight:40,percent:80},{title:"B",weight:60,percent:null}]}};',
+'(()=>{const a=courseWeightedProjection(row);const b=courseWeightedProjection(row,{weights:{overrides:{"term:B":90}}});return [a.points,a.lower,a.upper,b.points,b.current]})()',[null,32,92,86,4]);
+test('reject incomplete generic weights',[common+'grades/model.js'],'',
+'courseWeightTerms({weightedRule:{source:"gradebook",terms:[{title:"A",weight:40,percent:80},{title:"B",weight:40,percent:90}]}})',null);
 for (const edition of ['', 'personal/']) {
   const html=read(edition+'index.html');
   const version=html.match(/name="absurd-shell-version" content="(\d+)"/)[1];
