@@ -244,6 +244,7 @@ async function gradeInteractions(page) {
   await autoForecast.locator('input[name="manualPoints"]').fill('93');
   await autoForecast.locator('form[data-grade-config] button[type="submit"]').click();
   await autoForecast.getByText('Расчёт по баллам: Зачёт',{exact:true}).waitFor();
+  assert.ok(!(await autoForecast.locator('.grade-course-meta').innerText()).includes('(вручную)'));
   await autoForecast.locator('select[name="finalResult"]').selectOption('pass');
   await autoForecast.locator('form[data-grade-config] button[type="submit"]').click();
   await autoForecast.getByText('Итог: Зачёт',{exact:true}).waitFor();
