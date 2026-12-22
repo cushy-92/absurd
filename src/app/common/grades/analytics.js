@@ -185,9 +185,9 @@
         <div class="grade-item-list" data-grade-sort-list="work">${visibleItems.map(item=>{
           const measured=gradeBookRange({total:{score:item.score,min:item.min,max:item.max}});
           const max=typeof item.max==='number'&&Number.isFinite(item.max)&&item.max>0?'/'+gradeNumber(item.max):'';
-          return `<div class="list-item grade-item-row" data-grade-sort-item="${safe(item.key)}">${gradeDragHandle('work',item.key,row.key,item.title)}<div class="grade-item-title">${safe(item.title)}</div><span class="grade-item-score${item.grade==='Нет оценки'?' empty-score':''}" ${item.grade==='Нет оценки'?'title="Нет оценки"':''}>${measured?safe(gradeNumber(measured.score)+max):safe(item.grade==='Нет оценки'?(max?'—'+max:'Нет оценки'):item.grade)}</span>${gradeEyeButton('work',item.key,row.key,item.title)}</div>`;
+          return `<div class="list-item grade-item-row" data-grade-sort-item="${safe(item.key)}">${gradeDragHandle('work',item.key,row.key,item.title)}<div class="grade-item-title">${safe(item.title)}</div><span class="grade-item-score${item.grade==='Нет оценки'?' empty-score':''}" ${item.grade==='Нет оценки'?'title="Нет оценки"':''}>${measured?safe(gradeNumber(measured.score)+max):safe(item.grade==='Нет оценки'?'-'+max:item.grade)}</span>${gradeEyeButton('work',item.key,row.key,item.title)}</div>`;
         }).join('')}</div>${!visibleItems.length?'<p class="page-sub">Все работы скрыты. Их можно вернуть ниже.</p>':''}
-        ${gradeHiddenList('work',items,workState,row.key)}<small class="grade-work-note">«Нет оценки» не означает, что работа не сдана. Показаны доступные записи журнала, не сумма за семестр.</small></details>`:'';
+        ${gradeHiddenList('work',items,workState,row.key)}<small class="grade-work-note">Прочерк не означает, что работа не сдана. Показаны доступные записи журнала, не сумма за семестр.</small></details>`:'';
         const possible=p.points!==null?p.points:p.journal;
         const hypothetical=possible===null||p.points!==null&&p.assessment!=='unknown'?'':p.assessment==='pass'?
           `До 61: ${gradeNumber(gradeGap(61,possible))}`:p.assessment==='graded'?

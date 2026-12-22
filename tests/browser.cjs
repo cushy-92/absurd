@@ -216,6 +216,7 @@ async function gradeInteractions(page) {
   assert.equal(await journal.getByRole('progressbar').getAttribute('aria-valuemax'),'20');
   await journal.getByText('Оценки за работы · 2',{exact:true}).click();
   await journal.locator('.grade-item-list').getByText('Проверочная 1',{exact:true}).waitFor();
+  await journal.locator('.grade-item-list').getByText('-/10',{exact:true}).waitFor();
   const score=journal.getByText('14/20',{exact:true});
   await score.waitFor();
   assert.ok(await score.evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>=17));
