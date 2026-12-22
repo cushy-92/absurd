@@ -7,32 +7,42 @@
         .map(row=>{const code=portal.toUpperCase(),fromSdo=['pass','graded'].includes(row.assessment),fromSchedule=(!fromSdo&&!row.assessmentConflict)?gradeAssessmentFromSchedule(row.subject,ruzLessons):null;return {...row,assessment:fromSdo?row.assessment:fromSchedule,assessmentSource:fromSdo?'sdo':fromSchedule?'schedule':null,portal:code,key:JSON.stringify([code,Number.isSafeInteger(row.courseId)&&row.courseId>0?row.courseId:row.subject])}}):[])
         .sort((a,b)=>a.subject.localeCompare(b.subject,'ru'));
     }
-    function gradeManagement(rows){
-      if(!rows.length)return '';
-      const state=gradeLayoutState(data.gradeLayout);
-      const ordered=gradeLayoutRows(rows,state);
+    function gradeWorkConfig(courseKey){
+      const stored=data.gradeWorkLayout;
+      return gradeLayoutState(stored&&typeof stored==='object'&&!Array.isArray(stored)&&Object.hasOwn(stored,courseKey)?stored[courseKey]:null);
+    }
+    function gradeWorkManagement(row,items,state){
+      const ordered=gradeLayoutRows(items,state);
       const hidden=new Set(state.hidden);
-      const hiddenCount=ordered.filter(row=>hidden.has(row.key)).length;
+      const hiddenCount=ordered.filter(item=>hidden.has(item.key)).length;
       const disabled=!cloudReady||offlineMode();
-      return `<details class="card grade-management"><summary>Управление предметами${hiddenCount?' · скрыто '+hiddenCount:''}</summary>
-        <p class="page-sub">Меняй порядок стрелками или скрывай предметы. Оценки в СДО не меняются.</p>
-        <div class="grade-management-list">${ordered.map((row,index)=>{
-          const concealed=hidden.has(row.key);
-          const key=safe(row.key);
-          const btn=(action,text,label,locked=false)=>`<button type="button" class="button ghost small grade-layout-action" data-grade-layout="${action}" data-grade-key="${key}" aria-label="${safe(label+': '+row.subject)}" ${disabled||locked?'disabled':''}>${text}</button>`;
-          return `<div class="grade-management-row${concealed?' concealed':''}"><div class="grade-management-name">${safe(row.subject)}<small>${safe(gradePortalLabels[row.portal]||row.portal)}${concealed?' · скрыт':''}</small></div>
+      return `<details class="grade-work-management" data-work-course="${safe(row.key)}"><summary>Настроить список работ${hiddenCount?' · скрыто '+hiddenCount:''}</summary>
+        <p class="page-sub">Меняй порядок стрелками или скрывай работы. Баллы и итог в СДО не меняются.</p>
+        <div class="grade-management-list">${ordered.map((item,index)=>{
+          const concealed=hidden.has(item.key);
+          const btn=(action,text,label,locked=false)=>`<button type="button" class="button ghost small grade-layout-action" data-grade-layout="${action}" data-grade-key="${safe(item.key)}" data-grade-course="${safe(row.key)}" aria-label="${safe(label+': '+item.title)}" ${disabled||locked?'disabled':''}>${text}</button>`;
+          return `<div class="grade-management-row${concealed?' concealed':''}"><div class="grade-management-name">${safe(item.title)}${concealed?'<small>Скрыта</small>':''}</div>
             <div class="grade-management-actions">${btn('up','↑','Выше',index===0)}${btn('down','↓','Ниже',index===ordered.length-1)}${concealed?btn('show','Показать','Показать'):btn('hide','Скрыть','Скрыть')}</div></div>`;
         }).join('')}</div></details>`;
     }
     document.addEventListener('click',event=>{
       const button=event.target.closest('[data-grade-layout]');
       if(!button||!cloudReady||offlineMode()||button.disabled)return;
-      const rows=gradeRows(),key=button.dataset.gradeKey,action=button.dataset.gradeLayout;
-      if(!rows.some(row=>row.key===key)||!['up','down','hide','show'].includes(action))return;
-      data.gradeLayout=gradeLayoutChange(rows,data.gradeLayout,key,action);
+      const row=gradeRows().find(item=>item.key===button.dataset.gradeCourse);
+      if(!row)return;
+      const items=gradeWorkItems(row),key=button.dataset.gradeKey,action=button.dataset.gradeLayout;
+      if(!items.some(item=>item.key===key)||!['up','down','hide','show'].includes(action))return;
+      // Preserve current open grade details across the normal account-state render.
+      const open=[...document.querySelectorAll('details.grade-works[open]')].map(el=>el.dataset.workCourse);
+      const state=data.gradeWorkLayout&&typeof data.gradeWorkLayout==='object'&&!Array.isArray(data.gradeWorkLayout)?data.gradeWorkLayout:{};
+      data.gradeWorkLayout={...state,[row.key]:gradeLayoutChange(items,gradeWorkConfig(row.key),key,action)};
       save();
-      const panel=document.querySelector('.grade-management');
+      for(const details of document.querySelectorAll('details.grade-works')){
+        if(open.includes(details.dataset.workCourse))details.open=true;
+      }
+      const panel=[...document.querySelectorAll('.grade-work-management')].find(el=>el.dataset.workCourse===row.key);
       if(!panel)return;
+      panel.closest('.grade-works').open=true;
       panel.open=true;
       const nextAction=action==='hide'?'show':action==='show'?'hide':action;
       const next=[...panel.querySelectorAll('[data-grade-layout]')].find(el=>el.dataset.gradeKey===key&&el.dataset.gradeLayout===nextAction);
@@ -99,12 +109,15 @@
         const result=p.current!==null?p.current:estimate?.current;
         const predicted=estimate?estimate.projected: p.projected;
         const predictedGrade=estimate?estimate.projectedGrade:p.projectedGrade;
-        const items=Array.isArray(row.items)?row.items.filter(x=>typeof x?.title==='string'&&typeof x.grade==='string').slice(0,15):[];
-        const itemsCard=items.length?`<details class="grade-settings"><summary>Оценки за работы · ${items.length}${Number.isSafeInteger(row.itemsCount)&&row.itemsCount>items.length?' из '+row.itemsCount:''}</summary><div class="grade-item-list">${items.map(item=>{
+        const items=gradeWorkItems(row),workState=gradeWorkConfig(row.key),visibleItems=gradeVisibleRows(items,workState);
+        const totalItems=Math.max(items.length,Number.isSafeInteger(row.itemsCount)?row.itemsCount:0);
+        const itemsCard=items.length?`<details class="grade-settings grade-works" data-work-course="${safe(row.key)}"><summary>Оценки за работы · ${visibleItems.length}${totalItems>visibleItems.length?' из '+totalItems:''}</summary>
+        <div class="grade-item-list">${visibleItems.map(item=>{
           const measured=gradeBookRange({total:{score:item.score,min:item.min,max:item.max}});
           const max=typeof item.max==='number'&&Number.isFinite(item.max)&&item.max>0?' из '+gradeNumber(item.max):'';
           return `<div class="list-item grade-item-row"><div class="grade-item-title">${safe(item.title)}</div><span class="grade-item-score${item.grade==='Нет оценки'?' empty-score':''}">${measured?safe(gradeNumber(measured.score)+max):safe(item.grade+(item.grade==='Нет оценки'?max:''))}</span></div>`;
-        }).join('')}</div><small class="item-meta">«Нет оценки» не означает, что работа не сдана. Показаны доступные записи журнала, не сумма за семестр.</small></details>`:'';
+        }).join('')}</div>${!visibleItems.length?'<p class="page-sub">Все работы скрыты. Их можно вернуть ниже.</p>':''}
+        ${gradeWorkManagement(row,items,workState)}<small class="grade-work-note">«Нет оценки» не означает, что работа не сдана. Показаны доступные записи журнала, не сумма за семестр.</small></details>`:'';
         const possible=p.points!==null?p.points:p.journal;
         const hypothetical=possible===null||p.points!==null&&p.assessment!=='unknown'?'':p.assessment==='pass'?
           `До 61: ${gradeNumber(gradeGap(61,possible))}`:p.assessment==='graded'?
@@ -129,7 +142,7 @@
             </form></details>
           ${digitalCourseCalculator(row,rules)}</article>`;
       }).join('');
-      return `<section class="card grade-summary"><div class="eyebrow">учебная аналитика</div><h2>Успеваемость</h2><div class="grade-summary-grid"><div><strong>${entries.length}</strong><span>предметов показано</span></div><div><strong>${journalCount}</strong><span>известна шкала баллов</span></div><div><strong>${formCount}</strong><span>форма аттестации определена</span></div></div><p class="page-sub">Баллы и оценки за работы из СДО. Расчёт итоговой оценки доступен внутри предмета.</p>${graded.length?`<details class="grade-settings"><summary>Ориентир для гранта</summary><p class="page-sub">${excellent} из ${graded.length} оценочных дисциплин с подтверждёнными баллами достигли 90. Обычные зачёты не считаются пятёрками; право на грант определяется итоговой ведомостью и условиями программы.</p></details>`:''}</section><div class="grade-analysis-list">${cards}</div>`;
+      return `<section class="card grade-summary"><div class="eyebrow">учебная аналитика</div><h2>Успеваемость</h2><div class="grade-summary-grid"><div><strong>${entries.length}</strong><span>предметов в СДО</span></div><div><strong>${journalCount}</strong><span>известна шкала баллов</span></div><div><strong>${formCount}</strong><span>форма аттестации определена</span></div></div><p class="page-sub">Баллы и оценки за работы из СДО. Расчёт итоговой оценки доступен внутри предмета.</p>${graded.length?`<details class="grade-settings"><summary>Ориентир для гранта</summary><p class="page-sub">${excellent} из ${graded.length} оценочных дисциплин с подтверждёнными баллами достигли 90. Обычные зачёты не считаются пятёрками; право на грант определяется итоговой ведомостью и условиями программы.</p></details>`:''}</section><div class="grade-analysis-list">${cards}</div>`;
 
     }
     document.addEventListener('click',event=>{
