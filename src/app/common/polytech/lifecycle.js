@@ -1,0 +1,13 @@
+    window.addEventListener('absurd:auth-ready',startPolytech);
+    window.addEventListener('absurd:auth-checked',()=>{
+      if(window.absurdAuthenticated)return;
+      stopPolytechLinks();
+      stopPolytechDeadlines();
+      polytechRows=[];
+      polytechGrades=null;
+      ruzLessons=[];
+      polytechBotUid='';
+      polytechLinkKnown=false;
+      polytechLoading=true;
+      polytechStatus='';
+    });
