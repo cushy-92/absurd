@@ -128,13 +128,3 @@
       state.order=[...next,...state.order.filter(key=>!present.has(key))];
       return state;
     }
-    function gradeWorkItems(row){
-      const seen=new Map();
-      return (Array.isArray(row?.items)?row.items:[]).filter(item=>typeof item?.title==='string'&&typeof item.grade==='string').slice(0,15).map(item=>{
-        // Identity based on the work name and occurrence, not its changing score.
-        const title=item.title.normalize('NFKC').trim();
-        const occurrence=seen.get(title)||0;
-        seen.set(title,occurrence+1);
-        return {...item,key:JSON.stringify([title,occurrence])};
-      });
-    }

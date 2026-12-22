@@ -6,7 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
-VERSION = 38
+VERSION = 39
 ORDER = json.loads((SRC / "app/order.json").read_text(encoding="utf-8"))
 
 
@@ -71,6 +71,18 @@ def main():
         else:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(content.encode("utf-8"))
+    # Font binaries and license are shared by both self-contained editions.
+    for source in sorted((ROOT / "fonts").iterdir()):
+        if not source.is_file():
+            continue
+        target = ROOT / "personal" / "fonts" / source.name
+        content = source.read_bytes()
+        if args.check:
+            if not target.exists() or target.read_bytes() != content:
+                mismatches.append(str(target.relative_to(ROOT)))
+        else:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(content)
     if mismatches:
         parser.exit(1, "Generated files out of date: " + ", ".join(mismatches) + "\nRun python scripts/build.py\n")
     print("Both editions are reproducible." if args.check else "Built both editions.")
