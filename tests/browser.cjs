@@ -89,7 +89,7 @@ const mockAuth = `(() => {
 })();`;
 
 const expectText = async (page, text) => {
-  await page.locator('#content').getByText(text, {exact:false}).first().waitFor({state:'visible'});
+  await page.locator('#content').getByText(text, {exact:false}).filter({visible:true}).first().waitFor({state:'visible'});
 };
 async function go(page, view, title) {
   await page.evaluate(view => { location.hash = view; }, view);
