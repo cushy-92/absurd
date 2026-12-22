@@ -95,7 +95,7 @@
     function gradeLayoutRows(rows,raw){
       const order=gradeLayoutState(raw).order;
       const rank=new Map(order.map((key,index)=>[key,index]));
-      return [...rows].sort((a,b)=>(rank.get(a.key)??Infinity)-(rank.get(b.key)??Infinity)||a.subject.localeCompare(b.subject,'ru'));
+      return [...rows].sort((a,b)=>(rank.get(a.key)??Infinity)-(rank.get(b.key)??Infinity)||0);
     }
     function gradeVisibleRows(rows,raw){
       const hidden=new Set(gradeLayoutState(raw).hidden);
@@ -116,4 +116,25 @@
         state.order=[...current,...state.order.filter(x=>!present.has(x))];
       }
       return state;
+    }
+
+    function gradeLayoutMove(rows,raw,source,target,after=false){
+      const state=gradeLayoutState(raw);
+      const current=gradeLayoutRows(rows,state).map(row=>row.key);
+      if(source===target||!current.includes(source)||!current.includes(target))return state;
+      const next=current.filter(key=>key!==source);
+      next.splice(next.indexOf(target)+(after?1:0),0,source);
+      const present=new Set(current);
+      state.order=[...next,...state.order.filter(key=>!present.has(key))];
+      return state;
+    }
+    function gradeWorkItems(row){
+      const seen=new Map();
+      return (Array.isArray(row?.items)?row.items:[]).filter(item=>typeof item?.title==='string'&&typeof item.grade==='string').slice(0,15).map(item=>{
+        // Identity based on the work name and occurrence, not its changing score.
+        const title=item.title.normalize('NFKC').trim();
+        const occurrence=seen.get(title)||0;
+        seen.set(title,occurrence+1);
+        return {...item,key:JSON.stringify([title,occurrence])};
+      });
     }

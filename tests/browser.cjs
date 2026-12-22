@@ -54,7 +54,7 @@ const lessons = [{title:'Тестовая пара Политеха', date:today
 const grades = {LMS:[
   {subject:'Тестовый предмет', grade:'5'},
   {subject:'Тестовый курс без баллов',grade:'Нет итогового балла',courseId:128,enrollmentOnly:true},
-  {subject:'Тестовый авто прогноз',grade:'82',courseId:129,assessment:'graded',total:{score:82,min:0,max:100}},
+  {subject:'Тестовый авто прогноз',grade:'82',courseId:129,assessment:'graded',total:{score:82,min:0,max:100},items:[{title:'Другая работа',grade:'82',score:82,min:0,max:100}]},
   {subject:'Тестовый журнал',grade:'14',courseId:127,total:{score:14,min:0,max:20},items:[{title:'Проверочная 1',grade:'14',score:14,min:0,max:20},{title:'Проверочная 2',grade:'Нет оценки',min:0,max:10}],itemsCount:2},
   {subject:'Тестовая аттестация (тест)',grade:'65',courseId:126,psro:65},
   {subject:'Тестовый экзамен',grade:'87,50',courseId:123,psro:87.5,assessment:'graded',
@@ -211,7 +211,7 @@ async function gradeInteractions(page) {
   await journal.getByText('Шкала журнала: 0–20.',{exact:false}).waitFor();
   assert.equal(await journal.getByRole('progressbar').getAttribute('aria-valuemax'),'20');
   await journal.getByText('Оценки за работы · 2',{exact:true}).click();
-  await journal.getByText('Проверочная 1',{exact:true}).waitFor();
+  await journal.locator('.grade-item-list').getByText('Проверочная 1',{exact:true}).waitFor();
   const score=journal.getByText('14 из 20',{exact:true});
   await score.waitFor();
   assert.ok(await score.evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>=17));
@@ -229,30 +229,71 @@ async function gradeInteractions(page) {
   await autoForecast.getByText('Расчёт по баллам: Зачёт',{exact:true}).waitFor();
   await autoForecast.getByRole('button',{name:'Вернуть автоматический'}).click();
   await autoForecast.getByText('Предварительный прогноз: Оценка 4',{exact:true}).waitFor();
-  await page.locator('.grade-management summary').click();
-  const management=page.locator('.grade-management');
-  const first=management.locator('.grade-management-row').first();
-  const before=await first.locator('.grade-management-name').innerText();
-  await first.locator('[data-grade-layout="down"]').click();
-  const movedFirst=await management.locator('.grade-management-row').first().locator('.grade-management-name').innerText();
-  assert.notEqual(movedFirst,before);
-  assert.ok(movedFirst.startsWith(await page.locator('.grade-analysis-card h2').first().innerText()));
+  assert.equal(await page.locator('.grade-management').count(),0);
+  const works=journal.locator('.grade-works');
+  if(!await works.evaluate(el=>el.open))await works.locator(':scope > summary').click();
+  const firstWork=works.locator('.grade-item-row').first();
+  const secondWork=works.locator('.grade-item-row').nth(1);
+  const workTitle=await firstWork.locator('.grade-item-title').innerText();
+  const workDrag=firstWork.locator('[data-grade-drag]');
+  await workDrag.scrollIntoViewIfNeeded();
+  const grip=await workDrag.boundingBox(),destination=await secondWork.boundingBox();
+  await page.mouse.move(grip.x+grip.width/2,grip.y+grip.height/2);
+  await page.mouse.down();
+  await page.mouse.move(destination.x+destination.width/2,destination.y+destination.height*.8,{steps:10});
+  await page.mouse.up();
+  assert.notEqual(await works.locator('.grade-item-title').first().innerText(),workTitle);
+  const movedFirst=await works.locator('.grade-item-title').first().innerText();
+  await page.waitForFunction(()=>Object.values(window.__writes.at(-1)?.gradeWorkLayout||{}).some(x=>x.order?.length===2));
+  const target=works.locator('.grade-item-row').filter({hasText:'Проверочная 1'});
+  await target.locator('[data-grade-eye="hide"]').click();
+  assert.equal(await works.locator('.grade-item-list').getByText('Проверочная 1',{exact:true}).count(),0);
+  assert.equal(await noGrade.count(),1);
+  await page.waitForFunction(()=>Object.values(window.__writes.at(-1)?.gradeWorkLayout||{}).some(x=>x.hidden?.length===1));
+  await page.reload();
+  await page.locator('#cloudLoading').waitFor({state:'detached'});
+  await go(page,'grades','Мои оценки');
+  await works.locator(':scope > summary').click();
+  assert.equal(await works.locator('.grade-item-list').getByText('Проверочная 1',{exact:true}).count(),0);
+  const hiddenWorks=works.locator('.grade-hidden-list');
+  await hiddenWorks.locator('summary').click();
+  await hiddenWorks.getByRole('button',{name:'Показать: Проверочная 1'}).click();
+  await works.locator('.grade-item-list').getByText('Проверочная 1',{exact:true}).waitFor();
+  assert.equal(await works.locator('.grade-item-title').first().innerText(),movedFirst);
+  await page.waitForFunction(()=>Object.values(window.__writes.at(-1)?.gradeWorkLayout||{}).some(x=>x.hidden?.length===0));
+  await autoForecast.locator('.grade-works > summary').click();
+  await autoForecast.locator('.grade-item-list').getByText('Другая работа',{exact:true}).waitFor();
+  // Course controls are on the actual cards, not an external settings panel.
+  await page.locator('details[open]').evaluateAll(els=>els.forEach(el=>el.open=false));
+  const cards=page.locator('.grade-analysis-card');
+  const firstCourse=cards.first(),secondCourse=cards.nth(1);
+  const firstTitle=await firstCourse.locator('h2').innerText();
+  const handle=firstCourse.locator('.grade-subject-controls [data-grade-drag]');
+  await handle.scrollIntoViewIfNeeded();
+  const courseGrip=await handle.boundingBox(),courseDest=await secondCourse.boundingBox();
+  await page.mouse.move(courseGrip.x+courseGrip.width/2,courseGrip.y+courseGrip.height/2);
+  await page.mouse.down();
+  await page.mouse.move(courseDest.x+courseDest.width/2,courseDest.y+courseDest.height*.75,{steps:12});
+  await page.mouse.up();
+  assert.notEqual(await cards.first().locator('h2').innerText(),firstTitle);
   await page.waitForFunction(()=>window.__writes.at(-1)?.gradeLayout?.order?.length>0);
-  const target=management.locator('.grade-management-row').filter({hasText:'Тестовый курс без баллов'});
-  await target.locator('[data-grade-layout="hide"]').click();
+  await noGrade.locator('.grade-subject-controls [data-grade-eye="hide"]').click();
   assert.equal(await noGrade.count(),0);
   assert.equal(await page.locator('.grades-table').getByText('Тестовый курс без баллов',{exact:true}).count(),0);
   await page.waitForFunction(()=>window.__writes.at(-1)?.gradeLayout?.hidden?.length===1);
-  // Cloud snapshot preferences survive reloading the entire app.
   await page.reload();
   await page.locator('#cloudLoading').waitFor({state:'detached'});
   await go(page,'grades','Мои оценки');
   assert.equal(await noGrade.count(),0);
-  assert.ok(movedFirst.startsWith(await page.locator('.grade-analysis-card h2').first().innerText()));
-  await page.locator('.grade-management summary').click();
-  await target.locator('[data-grade-layout="show"]').click();
+  const hiddenCourses=page.locator('.grade-hidden-list[data-hidden-kind="course"]');
+  await hiddenCourses.locator('summary').click();
+  await hiddenCourses.getByRole('button',{name:'Показать: Тестовый курс без баллов'}).click();
   await noGrade.waitFor();
   await page.waitForFunction(()=>window.__writes.at(-1)?.gradeLayout?.hidden?.length===0);
+  await go(page,'schedule','Календарь');
+  const meta=page.locator('[data-ruz-details] .item-meta').first();
+  await meta.waitFor();
+  assert.ok(await meta.evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>=13));
 
 }
 async function offline(browser,origin) {
