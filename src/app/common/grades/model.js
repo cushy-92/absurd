@@ -56,21 +56,40 @@
       return book.rows.filter(r=>typeof r?.subject==='string'&&r.subject.trim()&&r.subject.length<=240&&Number.isInteger(r.semester)&&r.semester>=1&&r.semester<=30&&gradeFinalValues.includes(r.finalResult)&&['pass','exam','diff','unknown'].includes(r.assessmentKind));
     }
     function attachRecordbookResults(rows,book,today){
-      const norm=s=>typeof s==='string'?s.normalize('NFKC').trim().toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' '):'';
+      const clean=s=>typeof s==='string'?s.normalize('NFKC').trim().replace(/\s+/g,' '):'';
+      const norm=s=>clean(s).toLowerCase().replace(/ё/g,'е').replace(/\s*:\s*/g,' ');
       if(!/^\d{4}-\d{2}-\d{2}$/.test(today))return rows;
       const [y,m]=today.split('-').map(Number);
       const start=m>=9?y+'-09-01':m<=2?(y-1)+'-09-01':y+'-03-01';
       const end=m>=9?(y+1)+'-03-01':m<=2?y+'-03-01':y+'-09-01';
-      const current=recordbookRows(book).filter(r=>typeof r.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(r.date)&&r.date>=start&&r.date<end);
+      const all=recordbookRows(book);
+      const dated=all.filter(r=>typeof r.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(r.date)&&r.date>=start&&r.date<end);
+      const datedSemesters=new Set(dated.map(r=>r.semester));
+      // A blank date is not a forecast. An independently dated record must identify
+      // the same current semester before an undated result can update a course.
+      const current=datedSemesters.size===1?[...dated,...all.filter(r=>!r.date&&datedSemesters.has(r.semester))]:dated;
+      function sameSubject(row,record){
+        const source=clean(row.subject),official=clean(record.subject);
+        if(!source||!official)return false;
+        if(norm(source)===norm(official))return true;
+        // Moodle often adds a lecturer's full name and '(1 курс)'. Do not
+        // accept arbitrary prefix matches or another academic discipline.
+        const bare=source.replace(/\s*\(\d{1,2}\s*курс\)\s*$/i,'');
+        if(norm(bare)===norm(official))return true;
+        const teacher=bare.match(/\s+[А-ЯЁ][а-яё-]+\s+[А-ЯЁ][а-яё-]+\s+[А-ЯЁ][а-яё-]+(?:ович|евич|овна|евна)$/u);
+        return Boolean(teacher&&norm(bare.slice(0,teacher.index))===norm(official));
+      }
+      const compatible=(row,r)=>r.assessmentKind!=='unknown'&&
+        (!row.assessmentKind||row.assessmentKind===r.assessmentKind||row.assessmentKind==='graded'&&['exam','diff'].includes(r.assessmentKind));
+      const match=(row,r)=>sameSubject(row,r)&&compatible(row,r);
       return rows.map(row=>{
-        const name=norm(row.subject);
-        if(!name||rows.filter(r=>norm(r.subject)===name).length!==1)return row;
-        const matches=current.filter(r=>norm(r.subject)===name&&r.assessmentKind!=='unknown'&&
-          (!row.assessmentKind||row.assessmentKind===r.assessmentKind||row.assessmentKind==='graded'&&['exam','diff'].includes(r.assessmentKind)));
-        if(!matches.length)return row;
-        const latest=matches.map(r=>r.date).sort().at(-1);
-        const exact=matches.filter(r=>r.date===latest);
-        if(new Set(exact.map(r=>r.finalResult+':'+r.assessmentKind+':'+r.semester)).size!==1)return row;
+        const matches=current.filter(r=>match(row,r)&&rows.filter(other=>match(other,r)).length===1);
+        if(!matches.length||new Set(matches.map(r=>r.semester+':'+r.assessmentKind)).size!==1)return row;
+        // Conflicting records with no date have no reliable attempt order.
+        if(matches.some(r=>!r.date)&&new Set(matches.map(r=>r.finalResult)).size!==1)return row;
+        const latest=matches.map(r=>r.date||'').sort().at(-1);
+        const exact=matches.filter(r=>(r.date||'')===latest);
+        if(new Set(exact.map(r=>r.finalResult)).size!==1)return row;
         return {...row,recordbookResult:exact[0].finalResult,recordbookKind:exact[0].assessmentKind};
       });
     }

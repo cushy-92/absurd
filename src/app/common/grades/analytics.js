@@ -209,7 +209,7 @@
       const status=book.status==='ok'?'Данные электронной зачётки':rows.length?'Последние полученные данные':'Зачётка пока не получена';
       const stamp=Number.isFinite(book.lastSuccessAt)?' · '+new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Moscow'}).format(new Date(book.lastSuccessAt)):'';
       const warning=book.status==='ok'?'':book.status==='auth-rejected'?'Личный кабинет отклонил вход.':book.status==='group-mismatch'?'Не удалось однозначно определить зачётку этой группы.':'Личный кабинет временно недоступен.';
-      return `<section class="card recordbook-card"><div class="card-head"><div><h2 class="card-title">Электронная зачётка</h2><p class="page-sub">${safe(status+stamp)}</p></div><strong class="recordbook-count">${rows.length}</strong></div>
+      return `<section class="card recordbook-card"><div class="card-head"><div><h2 class="card-title">Электронная зачётка</h2><p class="page-sub">${safe(status+stamp)}</p></div></div>
         ${warning?'<p class="page-sub" role="status">'+safe(warning)+'</p>':''}
         ${semesters.length?semesters.map((sem,index)=>`<details class="grade-settings recordbook-semester"${index===0?' open':''}><summary>Семестр ${sem} · ${rows.filter(r=>r.semester===sem).length}</summary><div class="grade-item-list">${rows.filter(r=>r.semester===sem).map(r=>`<div class="list-item grade-item-row"><div><div class="grade-item-title">${safe(r.subject)}</div><p class="item-meta">${safe(r.control||'')}${/^\d{4}-\d{2}-\d{2}$/.test(r.date||'')?' · '+safe(formatDate(r.date)):''}</p></div><span class="grade-item-score">${safe(r.finalResult==='pass'?'Зачтено':gradeFinalLabel(r.finalResult))}</span></div>`).join('')}</div></details>`).join(''):book.status==='ok'?'<p class="page-sub">В зачётке пока нет выставленных результатов.</p>':''}
         ${book.partial?'<p class="page-sub">Показаны последние доступные записи.</p>':''}</section>`;
@@ -248,9 +248,6 @@
         const badge=p.points===null||p.assessment==='unknown'?'neutral':p.gap===0?'good':'attention';
         const label=p.points===null?'':p.assessment==='unknown'?'Баллы для расчёта':
           p.gap===0?(p.assessment==='pass'?'Порог зачёта достигнут':'90 баллов достигнуты'):`До ${p.assessment==='pass'?'зачёта':'5'}: ${gradeNumber(p.gap)}`;
-        const selectedBasis=['manual','confirmed-total'].includes(rules.basis)?rules.basis:'auto';
-        const chosenAssessment=['pass','graded','exam','diff'].includes(rules.assessment)?rules.assessment:'unknown';
-        const chosenFinal=gradeFinalValues.includes(rules.finalResult)?rules.finalResult:'auto';
         const gradeLabel=result=>typeof result==='number'?'Оценка '+result:result==='Зачтено'?'Зачёт':result==='Ниже порога'?'Ниже порога зачёта':'';
         const result=p.current!==null?p.current:estimate?.current;
         const predicted=estimate?estimate.projected: p.projected;
@@ -267,20 +264,8 @@
           ${label?`<div class="grade-analysis-info"><span class="grade-analysis-badge ${badge}">${safe(label)}</span>${p.points!==null?`<small>${safe(src[p.source]||'')}</small>`:''}</div>`:''}
           ${p.points!==null?`<div class="grade-progress" role="progressbar" aria-label="Накопленные баллы" aria-valuenow="${p.points}" aria-valuemin="0" aria-valuemax="100"><span style="width:${p.points}%"></span>${p.target!==null?`<i style="left:${p.target}%"></i>`:''}</div>`:range?`<div class="grade-progress journal-progress" role="progressbar" aria-label="Баллы по журналу СДО" aria-valuenow="${range.score}" aria-valuemin="${range.min}" aria-valuemax="${range.max}"><span style="width:${(range.score-range.min)/(range.max-range.min)*100}%;background:#c9b9e8"></span></div>`:''}
           ${final?`<div class="grade-forecast"><strong>Итог: ${safe(gradeFinalLabel(final.value))}</strong><span>${final.source==='recordbook'?'Из электронной зачётки':final.source==='manual'?'Внесено вручную':'Результат из СДО'}</span></div>`:gradeLabel(result)?`<div class="grade-forecast"><strong>${estimate?'Предварительный прогноз':'Расчёт по баллам'}: ${safe(gradeLabel(result))}</strong>${estimate?'':'<span>Не итоговая ведомость.</span>'}</div>`:''}
-          ${predicted!==null&&predictedGrade!==null&&predicted!==undefined&&predictedGrade!==undefined?`<p class="grade-whatif">Если добавить ${gradeNumber(gradePoints(rules.extra))} баллов: ${gradeNumber(predicted)}/100 · ${safe(predictedGrade)}</p>`:''}
+          ${!final&&predicted!==null&&predictedGrade!==null&&predicted!==undefined&&predictedGrade!==undefined?`<p class="grade-whatif">Если добавить ${gradeNumber(gradePoints(rules.extra))} баллов: ${gradeNumber(predicted)}/100 · ${safe(predictedGrade)}</p>`:''}
           ${itemsCard}
-          <details class="grade-settings"><summary>Расчёт оценки</summary>
-            <form data-grade-config="${safe(row.key)}" class="grade-rule-fields grade-simple-editor">
-              <div class="grade-editor-snapshot"><div><span>${p.points!==null?'Баллы для расчёта':estimate?'Предварительный балл':'Итоговые баллы'}</span><strong>${p.points!==null?gradeNumber(p.points)+'/100':estimate?.points!==null&&estimate?.points!==undefined?gradeNumber(estimate.points)+'/100':'—'}</strong></div><span>${p.source==='manual'?'Свой балл':p.source==='psro'?'ПСРО из СДО':'Автоматически'}</span></div>
-              <div class="grade-editor-grid">
-                <label class="field">Аттестация<select name="assessment">${gradeOption('unknown',chosenAssessment,'Автоматически')}${gradeOption('exam',chosenAssessment,'Экзамен')}${gradeOption('diff',chosenAssessment,'Диф. зачёт')}${gradeOption('pass',chosenAssessment,'Зачёт')}${chosenAssessment==='graded'?gradeOption('graded',chosenAssessment,'Оценочная аттестация'):''}</select></label>
-                <label class="field">Фактический итог<select name="finalResult">${gradeOption('auto',chosenFinal,'Автоматически')}${gradeFinalValues.map(value=>gradeOption(value,chosenFinal,gradeFinalLabel(value))).join('')}</select></label>
-                ${gradeScoreField('manualPoints','Исправить балл (необязательно)',selectedBasis==='manual'?rules.manualPoints:null,'—')}
-                ${gradeScoreField('extra','Добавить для прогноза',rules.extra,'—')}
-              </div>
-              ${p.journal!==null||selectedBasis==='confirmed-total'?`<label class="grade-check-label"><input type="checkbox" name="confirmJournal" ${selectedBasis==='confirmed-total'?'checked':''}> Считать баллы журнала итоговыми</label>`:''}
-              <div class="grade-correction-actions"><button type="submit" class="button small" data-grade-save ${!cloudReady||offlineMode()?'disabled':''}>Сохранить</button><button type="button" class="button ghost small" data-grade-reset="${safe(row.key)}" ${!cloudReady||offlineMode()?'disabled':''}>Сбросить</button></div>
-            </form></details>
           ${formula?weightedCourseCalculator(row,rules):digitalCourseCalculator(row,rules)+graphicsCalculator(row,rules)}</article>`;
       }).join('');
       return `${gradeOverview(entries,rows.length)}<div class="grade-analysis-list" data-grade-sort-list="course">${cards||empty('Все предметы скрыты','Нужные предметы можно вернуть ниже.')}</div>${gradeHiddenList('course',rows,gradeLayoutState(data.gradeLayout))}`;
