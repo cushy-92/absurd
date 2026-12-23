@@ -343,6 +343,73 @@ async function gradeInteractions(page) {
   assert.ok(await page.locator('.account-stack .notification-settings').evaluate(el=>el.getBoundingClientRect().top-el.previousElementSibling.getBoundingClientRect().bottom>=10));
 
 }
+// Test the real auth-client bootstrap with an isolated, synthetic Firebase session.
+// No access to actual account credentials, Firebase, or Moodle is performed.
+async function coldStart(browser,origin,prefix,edition,expectedLazy,returning=false){
+  const context=await browser.newContext({serviceWorkers:'block',viewport:{width:390,height:844}});
+  if(returning)await context.addInitScript(({uid,fixture})=>{
+    localStorage.setItem('absurd-offline-account',JSON.stringify({uid,email:'test@example.invalid'}));
+    localStorage.setItem('absurd-cloud-cache:'+uid,JSON.stringify(fixture));
+    window.__returningFixture=true;
+  },{uid,fixture});
+  let firestoreRequests=0;
+  const start=Date.now();
+  const mockSdk=`(()=>{
+    const authState={ currentUser:null,onAuthStateChanged(cb){
+      window.__verifyFixture=()=>{authState.currentUser={uid:'${uid}',email:'test@example.invalid',emailVerified:true};cb(authState.currentUser);};
+      if(window.__returningFixture)setTimeout(window.__verifyFixture,1100);else queueMicrotask(()=>cb(null));
+    }};
+    const auth=()=>authState;auth.GoogleAuthProvider=class{setCustomParameters(){}};
+    window.firebase={SDK_VERSION:'13.3.0',initializeApp(){},auth};
+    window.__fixtureFirestore=()=>{ firebase.firestore=()=>({collection(name){return {doc(id){
+      const value=name==='absurdState'?{snapshot:JSON.stringify(${JSON.stringify(fixture)})}:undefined;
+      return {id,get:async()=>({exists:!!value,data:()=>value}),onSnapshot(opts,cb){queueMicrotask(()=>cb({exists:false,metadata:{fromCache:false,hasPendingWrites:false},data:()=>undefined}));return ()=>{};}};
+    }}}});};
+  })();`;
+  await context.route('https://**/*',r=>r.fulfill({status:200,contentType:'application/javascript',body:''}));
+  await context.route('**/vendor/firebase-*-compat.js?*',async r=>{
+    const url=r.request().url();
+    let body='';
+    if(url.includes('firebase-app-compat.js'))body=mockSdk;
+    if(url.includes('firebase-firestore-compat.js')){
+      firestoreRequests++;
+      await new Promise(resolve=>setTimeout(resolve,2200));
+      body='window.__fixtureFirestore();';
+    }
+    await r.fulfill({status:200,contentType:'application/javascript',body});
+  });
+  try{
+    const page=await context.newPage();
+    const errors=[];page.on('pageerror',e=>errors.push(e.message));
+    await page.goto(origin+prefix+edition);
+    if(returning){
+      await expectText(page,'Тестовая заметка');
+      const elapsed=Date.now()-start;
+      assert.equal(firestoreRequests,1);
+      assert.equal(await page.evaluate(()=>window.absurdAuthenticated),true);
+      assert.deepEqual(errors,[]);
+      console.log('cold restored session:',edition||'root',elapsed+'ms; exactly one data SDK request');
+      return elapsed;
+    }
+    await page.locator('#authScreen').waitFor({state:'visible'});
+    const elapsed=Date.now()-start;
+    assert.equal(firestoreRequests,expectedLazy?0:1);
+    if(expectedLazy){
+      assert.ok(elapsed<2000,'cold login screen took '+elapsed+'ms');
+      assert.equal(await page.evaluate(()=>window.absurdAuthenticated),false);
+      await page.evaluate(()=>{window.__verifyFixture();});
+      await page.waitForFunction(()=>window.absurdAuthRestoring===true);
+      assert.equal(await page.evaluate(()=>window.absurdAuthenticated),false);
+      await expectText(page,'Тестовая заметка');
+      assert.equal(await page.evaluate(()=>window.absurdAuthenticated),true);
+      assert.equal(firestoreRequests,1);
+    }
+    assert.deepEqual(errors,[]);
+    console.log('cold login:',edition||'root',elapsed+'ms; Firestore transfers before login:',expectedLazy?0:1);
+    return elapsed;
+  }finally{await context.close()}
+}
+
 async function offline(browser,origin) {
   const context = await browser.newContext({timezoneId:'UTC'});
   await context.route('https://**/*',r=>r.fulfill({status:200,contentType:'application/javascript',body:''}));
@@ -371,7 +438,7 @@ async function offline(browser,origin) {
       const paths=await page.evaluate(async key=>{
         const cache=await caches.open(key);return (await cache.keys()).map(req=>req.url);
       },'absurd-shell:'+scope+':v'+version);
-      for(const asset of ['', 'app.css?v='+version, 'app.js?v='+version, 'auth-client.js?v=session-restore-3',...['app','app-check','auth','firestore'].map(x=>'vendor/firebase-'+x+'-compat.js?v=13.3.0'),'fonts/golos-text-cyrillic-wght-normal.woff2','fonts/golos-text-latin-wght-normal.woff2','fonts/manrope-cyrillic-wght-normal.woff2','fonts/manrope-latin-wght-normal.woff2'])
+      for(const asset of ['', 'app.css?v='+version, 'app.js?v='+version, 'auth-client.js?v=session-restore-4',...['app','app-check','auth'].map(x=>'vendor/firebase-'+x+'-compat.js?v=13.3.0'),'fonts/golos-text-cyrillic-wght-normal.woff2','fonts/golos-text-latin-wght-normal.woff2','fonts/manrope-cyrillic-wght-normal.woff2','fonts/manrope-latin-wght-normal.woff2'])
         assert.ok(paths.includes(scope+asset),scope+asset);
     }
     navigationDelay=4500;
@@ -484,6 +551,16 @@ async function offline(browser,origin) {
         }finally{await other.context.close()}
       }
       console.log('special calculator isolation:',edition||'root','other and unknown linked groups');
+    }
+    for(const edition of ['', 'personal/']){
+      const elapsed=await coldStart(browser,origin,'/absurd/',edition,true);
+      const restored=await coldStart(browser,origin,'/absurd/',edition,true,true);
+      if(baseline){
+        const before=await coldStart(browser,origin,'/baseline/',edition,false);
+        assert.ok(before-elapsed>1200,'cold startup did not improve enough');
+        const restoredBefore=await coldStart(browser,origin,'/baseline/',edition,false,true);
+        assert.ok(restoredBefore-restored>500,'cold returning session did not overlap auth and data');
+      }
     }
     await offline(browser,origin);
   } finally {

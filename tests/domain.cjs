@@ -110,17 +110,20 @@ for (const edition of ['', 'personal/']) {
   const app=read(edition+'app.js');
   assert.ok(html.includes(`./app.css?v=${version}`));
   assert.ok(html.includes(`./app.js?v=${version}`));
-  for(const asset of [`app.css?v=${version}`,`app.js?v=${version}`,'auth-client.js?v=session-restore-3']) {
+  for(const asset of [`app.css?v=${version}`,`app.js?v=${version}`,'auth-client.js?v=session-restore-4']) {
     assert.ok(worker.includes(asset));
     assert.ok(fs.existsSync(path.join(root,edition,asset.split('?')[0])));
   }
   assert.ok(!html.includes('www.gstatic.com/firebasejs/'));
-  for(const lib of ['app','app-check','auth','firestore']){
+  for(const lib of ['app','app-check','auth']){
     const asset='vendor/firebase-'+lib+'-compat.js?v=13.3.0';
     assert.ok(html.includes('defer src="./'+asset+'"'));
     assert.ok(worker.includes(asset));
     assert.ok(fs.existsSync(path.join(root,edition,asset.split('?')[0])));
   }
+  assert.ok(!html.includes('defer src="./vendor/firebase-firestore-compat.js'));
+  assert.ok(read(edition+'auth-client.js').includes("script.src = './vendor/firebase-firestore-compat.js?v=13.3.0'"));
+  assert.ok(worker.includes('firestoreAsset'));
   assert.ok(app.includes(`offline-worker.js?v=${version}`));
   assert.ok(worker.includes('key.startsWith(cachePrefix) && key !== CACHE'));
   for (const filename of ['app.js','auth-client.js','offline-worker.js']) {

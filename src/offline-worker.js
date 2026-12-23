@@ -3,12 +3,13 @@ const cachePrefix = 'absurd-shell:' + root + ':v';
 const CACHE = cachePrefix + '@VERSION@';
 const SHELL_MARKER = '<meta name="absurd-shell-version" content="@VERSION@" />';
 const shell = new URL('./', root).href;
+const firestoreAsset = new URL("vendor/firebase-firestore-compat.js?v=13.3.0", root).href;
 const assets = new Set([
-  new URL('auth-client.js?v=session-restore-3', root).href,
+  new URL('auth-client.js?v=session-restore-4', root).href,
   new URL('vendor/firebase-app-compat.js?v=13.3.0', root).href,
   new URL('vendor/firebase-app-check-compat.js?v=13.3.0', root).href,
   new URL('vendor/firebase-auth-compat.js?v=13.3.0', root).href,
-  new URL('vendor/firebase-firestore-compat.js?v=13.3.0', root).href,
+  firestoreAsset,
   new URL('app.css?v=@VERSION@', root).href,
   new URL('app.js?v=@VERSION@', root).href,
   new URL('fonts/manrope-cyrillic-ext-wght-normal.woff2', root).href,
@@ -33,7 +34,7 @@ const assets = new Set([
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
-    await Promise.all([shell, ...assets].map(async url => {
+    await Promise.all([shell, ...[...assets].filter(url=>url!==firestoreAsset)].map(async url => {
       const response = await fetch(url === shell ? shell + '?shell=@VERSION@' : url, {
         mode: 'same-origin',
         cache: url.includes('/vendor/firebase-') ? 'force-cache' : 'reload',
@@ -60,7 +61,8 @@ async function offlinePage(cache) {
   if (!cached) return null;
   const html = (await cached.text())
     .replace('<html lang="ru">', '<html lang="ru" data-offline-shell>')
-    .replace(/<script defer src="\.\/vendor\/firebase-[^"]+"><\/script>/g, '');
+    .replace(/<script defer src="\.\/vendor\/firebase-[^"]+"><\/script>/g, '')
+    .replace(/<script>\s*\/\/ Returning devices[\s\S]*?<\/script>/, '');
   return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }
 

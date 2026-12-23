@@ -269,16 +269,22 @@
           if (prior?.uid && prior.uid !== user.uid) clearOfflineCopy(prior.uid);
           activeUid = user.uid;
           cacheWrite(offlineIdentity, { uid: user.uid, email: user.email || '' });
+          window.absurdAuthRestoring = true;
+          await loadFirestore();
+          if (auth.currentUser?.uid !== user.uid || !auth.currentUser?.emailVerified) return;
           document.getElementById('accountLabel').textContent = user.email || 'Мой аккаунт';
           document.getElementById('accountEmail').textContent = user.email || '';
           screen.hidden = true;
           announceAuthState(true);
           window.dispatchEvent(new Event('absurd:auth-ready'));
-        } catch {
+        } catch (error) {
+          if (auth.currentUser?.uid !== user.uid || !auth.currentUser?.emailVerified) return;
           screen.hidden = false;
           announceAuthState(false);
           showAuthPanel();
-          say('Не удалось проверить аккаунт. Попробуй войти ещё раз.', true);
+          say(error.message || 'Не удалось загрузить данные аккаунта. Обнови страницу.', true);
+        } finally {
+          window.absurdAuthRestoring = false;
         }
       } else {
         const prior = cacheRead(offlineIdentity);
