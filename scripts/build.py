@@ -6,7 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
-VERSION = 50
+VERSION = 48
 ORDER = json.loads((SRC / "app/order.json").read_text(encoding="utf-8"))
 
 

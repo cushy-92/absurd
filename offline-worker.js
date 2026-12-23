@@ -1,7 +1,7 @@
 const root = self.registration.scope;
 const cachePrefix = 'absurd-shell:' + root + ':v';
-const CACHE = cachePrefix + '50';
-const SHELL_MARKER = '<meta name="absurd-shell-version" content="50" />';
+const CACHE = cachePrefix + '48';
+const SHELL_MARKER = '<meta name="absurd-shell-version" content="48" />';
 const shell = new URL('./', root).href;
 const firestoreAsset = new URL("vendor/firebase-firestore-compat.js?v=13.3.0", root).href;
 const assets = new Set([
@@ -10,8 +10,8 @@ const assets = new Set([
   new URL('vendor/firebase-app-check-compat.js?v=13.3.0', root).href,
   new URL('vendor/firebase-auth-compat.js?v=13.3.0', root).href,
   firestoreAsset,
-  new URL('app.css?v=50', root).href,
-  new URL('app.js?v=50', root).href,
+  new URL('app.css?v=48', root).href,
+  new URL('app.js?v=48', root).href,
   new URL('fonts/manrope-cyrillic-ext-wght-normal.woff2', root).href,
   new URL('fonts/manrope-cyrillic-wght-normal.woff2', root).href,
   new URL('fonts/manrope-greek-wght-normal.woff2', root).href,
@@ -35,7 +35,7 @@ self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
     await Promise.all([shell, ...[...assets].filter(url=>url!==firestoreAsset)].map(async url => {
-      const response = await fetch(url === shell ? shell + '?shell=50' : url, {
+      const response = await fetch(url === shell ? shell + '?shell=48' : url, {
         mode: 'same-origin',
         cache: url.includes('/vendor/firebase-') ? 'force-cache' : 'reload',
       });
@@ -66,36 +66,53 @@ async function offlinePage(cache) {
   return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }
 
+function notificationDetails(payload){
+  const grade=payload?.kind==='grades';
+  const count=grade?payload.gradeCount:payload?.count;
+  if(!Number.isSafeInteger(count)||count<1)return null;
+  return grade?{
+    kind:'grades',title:'Оценки Absurd',target:'grades',
+    body:count===1?'В электронной зачётке появился новый результат.':'Новых результатов в зачётке: '+count+'.'
+  }:{
+    kind:'deadlines',title:'Дедлайны Absurd',target:'deadlines',
+    body:count===1?'Один дедлайн в ближайшие 24 часа.':'Дедлайнов в ближайшие 24 часа: '+count+'.'
+  };
+}
 self.addEventListener('push', event => {
   let payload;
   try { payload = event.data?.json(); } catch { return; }
-  const { count, account, id } = payload || {};
-  if (!Number.isSafeInteger(count) || count < 1) return;
-  event.waitUntil((async () => {
-    const body = count === 1 ? 'Один дедлайн в ближайшие 24 часа.' : 'Дедлайнов в ближайшие 24 часа: ' + count + '.';
-    await self.registration.showNotification('Дедлайны Absurd', {
-      body, tag: 'absurd-deadlines', icon: new URL('absurd-mark.svg', root).href,
+  const details=notificationDetails(payload);
+  if(!details)return;
+  const {account,id}=payload;
+  event.waitUntil((async()=>{
+    const valid=typeof account==='string'&&/^[A-Za-z0-9_-]{20,128}$/.test(account)&&typeof id==='string'&&/^[a-f0-9]{30}$/.test(id);
+    let history;
+    if(valid){
+      try{
+        history=await caches.open('absurd-push-history:'+account);
+        const keys=await history.keys();
+        if(keys.some(key=>key.url.endsWith('-'+id)))return;
+      }catch{}
+    }
+    await self.registration.showNotification(details.title,{
+      body:details.body,tag:'absurd-'+details.kind+(valid?'-'+id:''),icon:new URL('absurd-mark.svg',root).href,
+      data:{target:details.target}
     });
-    if (typeof account !== 'string' || !/^[A-Za-z0-9_-]{20,128}$/.test(account) ||
-        typeof id !== 'string' || !/^[a-f0-9]{30}$/.test(id)) return;
-    try {
-      const history = await caches.open('absurd-push-history:' + account);
-      const receivedAt = Date.now();
-      await history.put(new URL('push-history/' + receivedAt + '-' + id, root), new Response(JSON.stringify({ body, receivedAt })));
-      const keys = (await history.keys()).sort((a, b) => b.url.localeCompare(a.url));
-      await Promise.all(keys.slice(50).map(key => history.delete(key)));
-      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-      for (const client of windows) {
-        if (client.url.startsWith(root)) client.postMessage({ type: 'absurd-push-history' });
-      }
-    } catch {}
+    if(!history)return;
+    try{
+      const receivedAt=Date.now();
+      await history.put(new URL('push-history/'+receivedAt+'-'+id,root),new Response(JSON.stringify({body:details.body,kind:details.kind,receivedAt})));
+      const keys=(await history.keys()).sort((a,b)=>b.url.localeCompare(a.url));
+      await Promise.all(keys.slice(50).map(key=>history.delete(key)));
+      const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+      for(const client of windows)if(client.url.startsWith(root))client.postMessage({type:'absurd-push-history'});
+    }catch{}
   })());
 });
-
 self.addEventListener('notificationclick', event => {
   event.notification.close();
   event.waitUntil((async () => {
-    const target = new URL('./#deadlines', root).href;
+    const target = new URL(event.notification.data?.target==='grades'?'./#grades':'./#deadlines', root).href;
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const app = windows.find(client => client.url.startsWith(root));
     if (app) {
@@ -137,7 +154,7 @@ self.addEventListener('fetch', event => {
     // An explicit newer-version link must still check the origin. For ordinary
     // repeat visits, do not let a slow static server hold up the authenticated app.
     const requestedVersion = url.searchParams.get('v');
-    const cached = navigation && (!requestedVersion || requestedVersion === '50')
+    const cached = navigation && (!requestedVersion || requestedVersion === '48')
       ? await cache.match(shell) : null;
     if (!cached) return network();
     const pending = network();

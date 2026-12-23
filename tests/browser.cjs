@@ -325,6 +325,15 @@ async function gradeInteractions(page) {
   const widths=await accountCards.evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().width));
   assert.ok(widths.length>=3&&widths.every(width=>Math.abs(width-widths[0])<1));
   assert.ok(await page.locator('.account-stack .notification-settings').evaluate(el=>el.getBoundingClientRect().top-el.previousElementSibling.getBoundingClientRect().bottom>=10));
+  await page.evaluate(async id=>{
+    const cache=await caches.open('absurd-push-history:'+id);
+    await cache.put(new URL('test-grade-notification',location.href),new Response(JSON.stringify({body:'Новый результат',kind:'grades',receivedAt:2})));
+    await cache.put(new URL('test-deadline-notification',location.href),new Response(JSON.stringify({body:'Тестовый дедлайн',receivedAt:1})));
+  },uid);
+  await go(page,'notifications','Уведомления');
+  await page.locator('#pushHistory a[href="#grades"]').getByText('Оценки Absurd').waitFor();
+  await page.locator('#pushHistory a[href="#deadlines"]').getByText('Дедлайны Absurd').waitFor();
+
 
 }
 // Test the real auth-client bootstrap with an isolated, synthetic Firebase session.
