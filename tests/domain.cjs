@@ -146,3 +146,16 @@ test('undated result matches annotated Moodle name using dated current-semester 
 'attachRecordbookResults(rows,book,"2026-12-23").map(r=>gradeFinalResult(r))',[{value:"pass",source:"recordbook"},null]);
 test('undated prior or ambiguous semester does not override',[common+'grades/model.js'],'const row={subject:"Учебная история",assessmentKind:"pass"};const r={subject:"Учебная история",semester:1,assessmentKind:"pass",finalResult:"pass",date:""};const t={subject:"Другой",semester:2,assessmentKind:"exam",finalResult:"5",date:"2026-12-18"};',
 '[gradeFinalResult(attachRecordbookResults([row],{rows:[r]},"2026-12-23")[0]),gradeFinalResult(attachRecordbookResults([row],{rows:[r,t]},"2026-12-23")[0])]',[null,null]);
+
+// Execute the real source's push notification details without sending any notifications.
+for(const edition of ['', 'personal/']){
+  const worker=read(edition+'offline-worker.js');
+  const code=worker.slice(worker.indexOf('function notificationDetails'),worker.indexOf("self.addEventListener('push'"));
+  const details=vm.runInNewContext(code+'\n'+
+    'JSON.stringify([notificationDetails({kind:"grades",gradeCount:1}),notificationDetails({count:2}),notificationDetails({kind:"grades",count:1})])');
+  const [grade,deadline,invalid]=JSON.parse(details);
+  assert.equal(grade.target,'grades');assert.equal(grade.kind,'grades');
+  assert.equal(deadline.target,'deadlines');assert.equal(invalid,null);
+  assert.ok(worker.includes("event.notification.data?.target==='grades'?'./#grades':'./#deadlines'"));
+  console.log('PASS push notifications route to the right section:',edition||'root');
+}

@@ -892,7 +892,7 @@
       const warning=book.status==='ok'?'':book.status==='auth-rejected'?'Личный кабинет отклонил вход.':book.status==='group-mismatch'?'Не удалось однозначно определить зачётку этой группы.':'Личный кабинет временно недоступен.';
       return `<section class="card recordbook-card"><div class="card-head"><div><h2 class="card-title">Электронная зачётка</h2><p class="page-sub">${safe(status+stamp)}</p></div></div>
         ${warning?'<p class="page-sub" role="status">'+safe(warning)+'</p>':''}
-        ${semesters.length?semesters.map((sem,index)=>`<details class="grade-settings recordbook-semester"${index===0?' open':''}><summary>Семестр ${sem}</summary><div class="grade-item-list">${rows.filter(r=>r.semester===sem).map(r=>`<div class="list-item grade-item-row"><div><div class="grade-item-title">${safe(r.subject)}</div><p class="item-meta">${safe(r.control||'')}${/^\d{4}-\d{2}-\d{2}$/.test(r.date||'')?' · '+safe(formatDate(r.date)):''}</p></div><span class="grade-item-score">${safe(r.finalResult==='pass'?'Зачтено':gradeFinalLabel(r.finalResult))}</span></div>`).join('')}</div></details>`).join(''):book.status==='ok'?'<p class="page-sub">В зачётке пока нет выставленных результатов.</p>':''}
+        ${semesters.length?semesters.map((sem,index)=>`<details class="grade-settings recordbook-semester"${index===0?' open':''}><summary>Семестр ${sem} · ${rows.filter(r=>r.semester===sem).length}</summary><div class="grade-item-list">${rows.filter(r=>r.semester===sem).map(r=>`<div class="list-item grade-item-row"><div><div class="grade-item-title">${safe(r.subject)}</div><p class="item-meta">${safe(r.control||'')}${/^\d{4}-\d{2}-\d{2}$/.test(r.date||'')?' · '+safe(formatDate(r.date)):''}</p></div><span class="grade-item-score">${safe(r.finalResult==='pass'?'Зачтено':gradeFinalLabel(r.finalResult))}</span></div>`).join('')}</div></details>`).join(''):book.status==='ok'?'<p class="page-sub">В зачётке пока нет выставленных результатов.</p>':''}
         ${book.partial?'<p class="page-sub">Показаны последние доступные записи.</p>':''}</section>`;
     }
     function gradeOverview(entries,totalRows){
@@ -941,10 +941,10 @@
           const max=typeof item.max==='number'&&Number.isFinite(item.max)&&item.max>0?'/'+gradeNumber(item.max):'';
           return `<div class="list-item grade-item-row"><div class="grade-item-title">${safe(item.title)}</div><span class="grade-item-score${item.grade==='Нет оценки'?' empty-score':''}" ${item.grade==='Нет оценки'?'title="Нет оценки"':''}>${measured?safe(gradeNumber(measured.score)+max):safe(item.grade==='Нет оценки'?'-'+max:item.grade)}</span></div>`;
         }).join('')}</div></details>`:'';
-        return `<article class="card grade-analysis-card" data-grade-sort-item="${safe(row.key)}"><div class="grade-analysis-head"><div class="grade-title"><span class="eyebrow">${safe(gradePortalLabels[row.portal]||row.portal)}</span><h2>${safe(row.subject)}</h2><p class="grade-course-meta">Оценка на СДО: <strong>${safe(missing?'-':row.grade)}</strong>${kind!=='unknown'?' · '+gradeKindLabel(kind):''}</p></div><div class="grade-analysis-side"><div class="grade-subject-controls">${gradeEyeButton('course',row.key,'',row.subject)}</div><span class="grade-analysis-value${missing&&!range&&p.points===null?' empty-score':''}">${safe(value)}</span></div></div>
+        return `<article class="card grade-analysis-card" data-grade-sort-item="${safe(row.key)}"><div class="grade-analysis-head"><div class="grade-title"><span class="eyebrow">${safe(gradePortalLabels[row.portal]||row.portal)}</span><h2>${safe(row.subject)}</h2><p class="grade-course-meta">Оценка на СДО: <strong>${safe(missing?'-':row.grade)}</strong>${kind!=='unknown'?' · '+gradeKindLabel(kind):''}</p></div><div class="grade-analysis-side"><div class="grade-subject-controls">${gradeDragHandle('course',row.key,'',row.subject)}${gradeEyeButton('course',row.key,'',row.subject)}</div><span class="grade-analysis-value${missing&&!range&&p.points===null?' empty-score':''}">${safe(value)}</span></div></div>
           ${label?`<div class="grade-analysis-info"><span class="grade-analysis-badge ${badge}">${safe(label)}</span>${p.points!==null?`<small>${safe(src[p.source]||'')}</small>`:''}</div>`:''}
           ${p.points!==null?`<div class="grade-progress" role="progressbar" aria-label="Накопленные баллы" aria-valuenow="${p.points}" aria-valuemin="0" aria-valuemax="100"><span style="width:${p.points}%"></span>${p.target!==null?`<i style="left:${p.target}%"></i>`:''}</div>`:range?`<div class="grade-progress journal-progress" role="progressbar" aria-label="Баллы по журналу СДО" aria-valuenow="${range.score}" aria-valuemin="${range.min}" aria-valuemax="${range.max}"><span style="width:${(range.score-range.min)/(range.max-range.min)*100}%;background:#c9b9e8"></span></div>`:''}
-          ${final?`<div class="grade-forecast"><strong>Итог: ${safe(gradeFinalLabel(final.value))}</strong>${final.source==='recordbook'?'':`<span>${final.source==='manual'?'Внесено вручную':'Результат из СДО'}</span>`}</div>`:gradeLabel(result)?`<div class="grade-forecast"><strong>${estimate?'Предварительный прогноз':'Расчёт по баллам'}: ${safe(gradeLabel(result))}</strong>${estimate?'':'<span>Не итоговая ведомость.</span>'}</div>`:''}
+          ${final?`<div class="grade-forecast"><strong>Итог: ${safe(gradeFinalLabel(final.value))}</strong><span>${final.source==='recordbook'?'Из электронной зачётки':final.source==='manual'?'Внесено вручную':'Результат из СДО'}</span></div>`:gradeLabel(result)?`<div class="grade-forecast"><strong>${estimate?'Предварительный прогноз':'Расчёт по баллам'}: ${safe(gradeLabel(result))}</strong>${estimate?'':'<span>Не итоговая ведомость.</span>'}</div>`:''}
           ${!final&&predicted!==null&&predictedGrade!==null&&predicted!==undefined&&predictedGrade!==undefined?`<p class="grade-whatif">Если добавить ${gradeNumber(gradePoints(rules.extra))} баллов: ${gradeNumber(predicted)}/100 · ${safe(predictedGrade)}</p>`:''}
           ${itemsCard}
           ${formula?weightedCourseCalculator(row,rules):digitalCourseCalculator(row,rules)+graphicsCalculator(row,rules)}</article>`;
@@ -1215,7 +1215,7 @@
     function account(){const email=$('#accountEmail').textContent.trim()||'—';const initial=(email[0]||'A').toUpperCase();return `<div class="entry-head"><div><div class="eyebrow">профиль</div><h1>Личный аккаунт</h1></div></div><div class="account-stack"><section class="card"><div style="display:flex;align-items:center;gap:14px"><div class="avatar" style="width:48px;height:48px;font-size:16px">${safe(initial)}</div><div><div style="font-weight:700;word-break:break-word">${safe(email)}</div><div class="item-meta" style="margin-top:5px">Email подтверждён</div></div></div><p class="item-meta" style="margin:20px 0 16px;line-height:1.6">Ваши цели сохраняются в этом аккаунте.</p><button class="button ghost small" type="button" data-account-logout>Выйти из аккаунта</button><p id="offlineReady" class="item-meta" role="status" hidden></p></section>${polytechPanel()}${pushPanel()}</div>`}
     function pushPanel(){
       if(!window.absurdPush||offlineMode())return '';
-      return '<section class="card notification-settings"><div><strong>Пуш-уведомления</strong><p class="page-sub">О дедлайнах PolytexBot за сутки до срока.</p><p data-push-status class="item-meta" role="status"></p></div><button class="button small" type="button" data-push-toggle disabled>Включить уведомления</button></section>';
+      return '<section class="card notification-settings"><div><strong>Пуш-уведомления</strong><p class="page-sub">О новых результатах в зачётке и дедлайнах за сутки до срока.</p><p data-push-status class="item-meta" role="status"></p></div><button class="button small" type="button" data-push-toggle disabled>Включить уведомления</button></section>';
     }
     function notifications(){
       const settings=pushPanel()||'<section class="card"><p class="page-sub">Подключись к интернету, чтобы изменить настройки уведомлений.</p></section>';
@@ -1237,7 +1237,7 @@
         if(!target.isConnected||uid!==window.absurdState?.accountUid?.())return;
         const format=new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short'});
         target.innerHTML=rows.length
-          ? `<div class="list">${rows.sort((a,b)=>b.receivedAt-a.receivedAt).map(row=>`<a class="list-item" href="#deadlines" data-go="deadlines"><span class="tiny-icon orange" aria-hidden="true">${icons.deadlines}</span><span class="item-copy"><span class="item-title">Дедлайны Absurd</span><span class="item-meta">${safe(row.body)}</span></span><time class="notification-time" datetime="${new Date(row.receivedAt).toISOString()}">${format.format(row.receivedAt)}</time></a>`).join('')}</div>`
+          ? `<div class="list">${rows.sort((a,b)=>b.receivedAt-a.receivedAt).map(row=>`<a class="list-item" href="#${row.kind==='grades'?'grades':'deadlines'}" data-go="${row.kind==='grades'?'grades':'deadlines'}"><span class="tiny-icon orange" aria-hidden="true">${icons.deadlines}</span><span class="item-copy"><span class="item-title">${row.kind==='grades'?'Оценки Absurd':'Дедлайны Absurd'}</span><span class="item-meta">${safe(row.body)}</span></span><time class="notification-time" datetime="${new Date(row.receivedAt).toISOString()}">${format.format(row.receivedAt)}</time></a>`).join('')}</div>`
           : empty('Уведомлений пока нет','Здесь появятся напоминания, которые придут на это устройство.');
       }catch{if(target.isConnected)target.textContent='Не удалось загрузить историю уведомлений.'}
     }
@@ -1405,7 +1405,7 @@
     function updateOfflineReady(){
       const label=$('#offlineReady');
       if(!label)return;
-      const ready=!offlineMode()&&navigator.serviceWorker?.controller?.scriptURL===new URL('./offline-worker.js?v=50',location.href).href&&window.absurdState?.readCached()?.exists;
+      const ready=!offlineMode()&&navigator.serviceWorker?.controller?.scriptURL===new URL('./offline-worker.js?v=48',location.href).href&&window.absurdState?.readCached()?.exists;
       label.hidden=!ready;
       if(ready)label.textContent='Офлайн-копия готова на этом устройстве';
     }
@@ -1426,7 +1426,7 @@
     bind();
     renderSafe();
     updateOfflineNotice();
-    if('serviceWorker' in navigator&&!offlineMode()) navigator.serviceWorker.register('./offline-worker.js?v=50').catch(()=>{});
+    if('serviceWorker' in navigator&&!offlineMode()) navigator.serviceWorker.register('./offline-worker.js?v=48').catch(()=>{});
     const calendarClock=()=>todayISO()+':'+[...data.events,...ruzLessons].map(event=>Number(eventTimePassed(event))).join('')+':'+[...data.deadlines,...botDeadlines()].map(deadline=>deadlineStatus(deadline)).join('|');
     let lastCalendarClock=calendarClock();
     function refreshCalendarClock(){

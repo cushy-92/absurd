@@ -1,6 +1,6 @@
     function pushPanel(){
       if(!window.absurdPush||offlineMode())return '';
-      return '<section class="card notification-settings"><div><strong>Пуш-уведомления</strong><p class="page-sub">О дедлайнах PolytexBot за сутки до срока.</p><p data-push-status class="item-meta" role="status"></p></div><button class="button small" type="button" data-push-toggle disabled>Включить уведомления</button></section>';
+      return '<section class="card notification-settings"><div><strong>Пуш-уведомления</strong><p class="page-sub">О новых результатах в зачётке и дедлайнах за сутки до срока.</p><p data-push-status class="item-meta" role="status"></p></div><button class="button small" type="button" data-push-toggle disabled>Включить уведомления</button></section>';
     }
     function notifications(){
       const settings=pushPanel()||'<section class="card"><p class="page-sub">Подключись к интернету, чтобы изменить настройки уведомлений.</p></section>';
@@ -22,7 +22,7 @@
         if(!target.isConnected||uid!==window.absurdState?.accountUid?.())return;
         const format=new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short'});
         target.innerHTML=rows.length
-          ? `<div class="list">${rows.sort((a,b)=>b.receivedAt-a.receivedAt).map(row=>`<a class="list-item" href="#deadlines" data-go="deadlines"><span class="tiny-icon orange" aria-hidden="true">${icons.deadlines}</span><span class="item-copy"><span class="item-title">Дедлайны Absurd</span><span class="item-meta">${safe(row.body)}</span></span><time class="notification-time" datetime="${new Date(row.receivedAt).toISOString()}">${format.format(row.receivedAt)}</time></a>`).join('')}</div>`
+          ? `<div class="list">${rows.sort((a,b)=>b.receivedAt-a.receivedAt).map(row=>`<a class="list-item" href="#${row.kind==='grades'?'grades':'deadlines'}" data-go="${row.kind==='grades'?'grades':'deadlines'}"><span class="tiny-icon orange" aria-hidden="true">${icons.deadlines}</span><span class="item-copy"><span class="item-title">${row.kind==='grades'?'Оценки Absurd':'Дедлайны Absurd'}</span><span class="item-meta">${safe(row.body)}</span></span><time class="notification-time" datetime="${new Date(row.receivedAt).toISOString()}">${format.format(row.receivedAt)}</time></a>`).join('')}</div>`
           : empty('Уведомлений пока нет','Здесь появятся напоминания, которые придут на это устройство.');
       }catch{if(target.isConnected)target.textContent='Не удалось загрузить историю уведомлений.'}
     }
