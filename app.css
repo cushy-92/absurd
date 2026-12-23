@@ -406,6 +406,12 @@
 .grade-mark-tile.excellent{background:#e5efce}.grade-mark-tile.good{background:#edf1df}.grade-mark-tile.fair{background:#fff0d9}.grade-mark-tile.bad{background:#f8e6e2}
 .grade-overview-prediction .grade-marks{margin-top:10px}
 @media(max-width:650px){.grade-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.grade-overview-metric{padding:10px 12px}.grade-overview-metric>strong{font-size:25px}.grade-overview-results{grid-template-columns:1fr;gap:8px}.grade-result-status,.grade-result-marks{padding:12px}.grade-mark-tile{padding:8px;font-size:12px}}
+
+.recordbook-card{margin-bottom:14px}
+.recordbook-card .card-head{gap:12px;align-items:flex-start}
+.recordbook-count{font-size:26px;line-height:1.15}
+.recordbook-semester .item-meta{margin:3px 0 0}
+.recordbook-semester .grade-item-score{text-align:right;font-size:15px;white-space:normal}
   
     .entry-head.schedule-heading{display:block}.schedule-title-row{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:6px}.schedule-title-row h1{margin:0;min-width:0}.schedule-tools{display:flex;align-items:center;gap:6px;flex:none}.calendar-tool{display:grid;place-items:center;width:38px;height:38px;padding:0;border:1px solid var(--line);border-radius:12px;background:transparent;color:var(--ink);flex:none}.calendar-tool svg{width:20px;height:20px;pointer-events:none}.calendar-tool-add{background:var(--ink);color:white;border-color:var(--ink)}.calendar-tool:hover{opacity:.75}.calendar-tool:focus-visible{outline:2px solid var(--ink);outline-offset:2px}.schedule-heading .page-sub{max-width:none}@media(max-width:380px){.schedule-title-row h1{font-size:clamp(21px,7vw,27px)}.schedule-tools{gap:4px}.calendar-tool{width:34px;height:36px}} 
 .grades-tool{background:#eee7f9;color:#503778;border-color:#e0d5ef}.grades-title{display:flex;align-items:center;gap:10px;min-width:0}.grades-title-row{justify-content:flex-start}.grades-title .calendar-tool{flex:none}

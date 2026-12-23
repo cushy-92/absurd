@@ -110,7 +110,7 @@ for (const edition of ['', 'personal/']) {
   const app=read(edition+'app.js');
   assert.ok(html.includes(`./app.css?v=${version}`));
   assert.ok(html.includes(`./app.js?v=${version}`));
-  for(const asset of [`app.css?v=${version}`,`app.js?v=${version}`,'auth-client.js?v=session-restore-4']) {
+  for(const asset of [`app.css?v=${version}`,`app.js?v=${version}`,'auth-client.js?v=session-restore-5']) {
     assert.ok(worker.includes(asset));
     assert.ok(fs.existsSync(path.join(root,edition,asset.split('?')[0])));
   }
@@ -136,3 +136,8 @@ test('special calculators require the main linked group',[common+'grades/model.j
 '[specialGradeCalculatorsForGroup("4731204/60002"),specialGradeCalculatorsForGroup("test-second-group"),specialGradeCalculatorsForGroup(""),specialGradeCalculatorsForGroup(null)]',[true,false,false,false]);
 test('graphics fallback forecast excluded without main scope',[common+'grades/model.js'],'const row={subject:"Инженерная графика",assessment:"graded"};',
 '(()=>{const rules={graphics:{overrides:Object.fromEntries(graphicsFields.map(([k])=>[k,90]))}};return [graphicsForecast(row,rules),graphicsForecast({...row,specialCalculators:true},rules)?.current]})()',[null,4]);
+
+test('record book confirms exact current term only',[common+'grades/model.js'],'const rows=[{subject:"Тест",assessmentKind:"pass"},{subject:"Другой",assessmentKind:"exam"}];const book={rows:[{subject:"Тест",semester:1,assessmentKind:"pass",finalResult:"pass",date:"2026-12-23"},{subject:"Другой",semester:1,assessmentKind:"exam",finalResult:"5",date:"2025-12-23"}]};',
+'attachRecordbookResults(rows,book,"2026-12-23").map(r=>gradeFinalResult(r,{finalResult:"4"}))',[{value:"pass",source:"recordbook"},{value:"4",source:"manual"}]);
+test('record book does not guess among duplicate courses or conflicts',[common+'grades/model.js'],'const row={subject:"Тест",assessmentKind:"exam"};const book={rows:[{subject:"Тест",semester:1,assessmentKind:"exam",finalResult:"5",date:"2026-12-23"}]};',
+'attachRecordbookResults([row,row],book,"2026-12-23").map(r=>gradeFinalResult(r))',[null,null]);
