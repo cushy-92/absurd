@@ -210,7 +210,11 @@ async function gradeInteractions(page) {
   await record.waitFor();
   assert.equal(await record.locator('.recordbook-count').count(),0);
   assert.ok(await record.getByText('Отдельная дисциплина зачётки').isVisible());
-  assert.ok(await page.locator('.grade-analysis-card').filter({hasText:'Тестовая аттестация Тестов Иван Иванович (1 курс)'}).getByText('Из электронной зачётки').isVisible());
+  assert.equal(await record.locator('.recordbook-semester > summary').first().innerText(),'Семестр 1');
+  const confirmed=page.locator('.grade-analysis-card').filter({hasText:'Тестовая аттестация Тестов Иван Иванович (1 курс)'});
+  assert.ok(await confirmed.getByText('Итог: Зачёт',{exact:true}).isVisible());
+  assert.equal(await confirmed.getByText('Из электронной зачётки').count(),0);
+  assert.equal(await confirmed.getByText('Предварительный прогноз',{exact:false}).count(),0);
 
   await page.locator('.grade-summary h2').filter({hasText:'Успеваемость'}).waitFor();
   const summary=page.locator('.grade-summary');

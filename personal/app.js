@@ -892,7 +892,7 @@
       const warning=book.status==='ok'?'':book.status==='auth-rejected'?'Личный кабинет отклонил вход.':book.status==='group-mismatch'?'Не удалось однозначно определить зачётку этой группы.':'Личный кабинет временно недоступен.';
       return `<section class="card recordbook-card"><div class="card-head"><div><h2 class="card-title">Электронная зачётка</h2><p class="page-sub">${safe(status+stamp)}</p></div></div>
         ${warning?'<p class="page-sub" role="status">'+safe(warning)+'</p>':''}
-        ${semesters.length?semesters.map((sem,index)=>`<details class="grade-settings recordbook-semester"${index===0?' open':''}><summary>Семестр ${sem} · ${rows.filter(r=>r.semester===sem).length}</summary><div class="grade-item-list">${rows.filter(r=>r.semester===sem).map(r=>`<div class="list-item grade-item-row"><div><div class="grade-item-title">${safe(r.subject)}</div><p class="item-meta">${safe(r.control||'')}${/^\d{4}-\d{2}-\d{2}$/.test(r.date||'')?' · '+safe(formatDate(r.date)):''}</p></div><span class="grade-item-score">${safe(r.finalResult==='pass'?'Зачтено':gradeFinalLabel(r.finalResult))}</span></div>`).join('')}</div></details>`).join(''):book.status==='ok'?'<p class="page-sub">В зачётке пока нет выставленных результатов.</p>':''}
+        ${semesters.length?semesters.map((sem,index)=>`<details class="grade-settings recordbook-semester"${index===0?' open':''}><summary>Семестр ${sem}</summary><div class="grade-item-list">${rows.filter(r=>r.semester===sem).map(r=>`<div class="list-item grade-item-row"><div><div class="grade-item-title">${safe(r.subject)}</div><p class="item-meta">${safe(r.control||'')}${/^\d{4}-\d{2}-\d{2}$/.test(r.date||'')?' · '+safe(formatDate(r.date)):''}</p></div><span class="grade-item-score">${safe(r.finalResult==='pass'?'Зачтено':gradeFinalLabel(r.finalResult))}</span></div>`).join('')}</div></details>`).join(''):book.status==='ok'?'<p class="page-sub">В зачётке пока нет выставленных результатов.</p>':''}
         ${book.partial?'<p class="page-sub">Показаны последние доступные записи.</p>':''}</section>`;
     }
     function gradeOverview(entries,totalRows){
@@ -944,7 +944,7 @@
         return `<article class="card grade-analysis-card" data-grade-sort-item="${safe(row.key)}"><div class="grade-analysis-head"><div class="grade-title"><span class="eyebrow">${safe(gradePortalLabels[row.portal]||row.portal)}</span><h2>${safe(row.subject)}</h2><p class="grade-course-meta">Оценка на СДО: <strong>${safe(missing?'-':row.grade)}</strong>${kind!=='unknown'?' · '+gradeKindLabel(kind):''}</p></div><div class="grade-analysis-side"><div class="grade-subject-controls">${gradeDragHandle('course',row.key,'',row.subject)}${gradeEyeButton('course',row.key,'',row.subject)}</div><span class="grade-analysis-value${missing&&!range&&p.points===null?' empty-score':''}">${safe(value)}</span></div></div>
           ${label?`<div class="grade-analysis-info"><span class="grade-analysis-badge ${badge}">${safe(label)}</span>${p.points!==null?`<small>${safe(src[p.source]||'')}</small>`:''}</div>`:''}
           ${p.points!==null?`<div class="grade-progress" role="progressbar" aria-label="Накопленные баллы" aria-valuenow="${p.points}" aria-valuemin="0" aria-valuemax="100"><span style="width:${p.points}%"></span>${p.target!==null?`<i style="left:${p.target}%"></i>`:''}</div>`:range?`<div class="grade-progress journal-progress" role="progressbar" aria-label="Баллы по журналу СДО" aria-valuenow="${range.score}" aria-valuemin="${range.min}" aria-valuemax="${range.max}"><span style="width:${(range.score-range.min)/(range.max-range.min)*100}%;background:#c9b9e8"></span></div>`:''}
-          ${final?`<div class="grade-forecast"><strong>Итог: ${safe(gradeFinalLabel(final.value))}</strong><span>${final.source==='recordbook'?'Из электронной зачётки':final.source==='manual'?'Внесено вручную':'Результат из СДО'}</span></div>`:gradeLabel(result)?`<div class="grade-forecast"><strong>${estimate?'Предварительный прогноз':'Расчёт по баллам'}: ${safe(gradeLabel(result))}</strong>${estimate?'':'<span>Не итоговая ведомость.</span>'}</div>`:''}
+          ${final?`<div class="grade-forecast"><strong>Итог: ${safe(gradeFinalLabel(final.value))}</strong>${final.source==='recordbook'?'':`<span>${final.source==='manual'?'Внесено вручную':'Результат из СДО'}</span>`}</div>`:gradeLabel(result)?`<div class="grade-forecast"><strong>${estimate?'Предварительный прогноз':'Расчёт по баллам'}: ${safe(gradeLabel(result))}</strong>${estimate?'':'<span>Не итоговая ведомость.</span>'}</div>`:''}
           ${!final&&predicted!==null&&predictedGrade!==null&&predicted!==undefined&&predictedGrade!==undefined?`<p class="grade-whatif">Если добавить ${gradeNumber(gradePoints(rules.extra))} баллов: ${gradeNumber(predicted)}/100 · ${safe(predictedGrade)}</p>`:''}
           ${itemsCard}
           ${formula?weightedCourseCalculator(row,rules):digitalCourseCalculator(row,rules)+graphicsCalculator(row,rules)}</article>`;
@@ -1405,7 +1405,7 @@
     function updateOfflineReady(){
       const label=$('#offlineReady');
       if(!label)return;
-      const ready=!offlineMode()&&navigator.serviceWorker?.controller?.scriptURL===new URL('./offline-worker.js?v=48',location.href).href&&window.absurdState?.readCached()?.exists;
+      const ready=!offlineMode()&&navigator.serviceWorker?.controller?.scriptURL===new URL('./offline-worker.js?v=49',location.href).href&&window.absurdState?.readCached()?.exists;
       label.hidden=!ready;
       if(ready)label.textContent='Офлайн-копия готова на этом устройстве';
     }
@@ -1426,7 +1426,7 @@
     bind();
     renderSafe();
     updateOfflineNotice();
-    if('serviceWorker' in navigator&&!offlineMode()) navigator.serviceWorker.register('./offline-worker.js?v=48').catch(()=>{});
+    if('serviceWorker' in navigator&&!offlineMode()) navigator.serviceWorker.register('./offline-worker.js?v=49').catch(()=>{});
     const calendarClock=()=>todayISO()+':'+[...data.events,...ruzLessons].map(event=>Number(eventTimePassed(event))).join('')+':'+[...data.deadlines,...botDeadlines()].map(deadline=>deadlineStatus(deadline)).join('|');
     let lastCalendarClock=calendarClock();
     function refreshCalendarClock(){
