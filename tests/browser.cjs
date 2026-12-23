@@ -69,7 +69,10 @@ const grades = {LMS:[
     total:{score:87.5,min:0,max:100},ruleLinks:[{label:'Правила СДО',url:'https://lms.spbstu.ru/mod/page/view.php?id=17'}]},
   {subject:'Основы цифровых технологий (тест)',grade:'5',courseId:124,assessment:'pass',components:{test1:80,test2:70,other:50}},
   {subject:'ОЦТ Авто (тест)',grade:'70',courseId:125,assessment:'pass',octFormula:true,repository:'uploaded',mandatory:true,components:{test1:80,test2:70,other:50}},
-],HUM:[],IBSIB:[]};
+],HUM:[],IBSIB:[],$recordbook:{status:'ok',checkedAt:1,lastSuccessAt:1,rows:[
+  {subject:'Тестовая аттестация (тест)',semester:1,assessmentKind:'pass',control:'Зачёт',finalResult:'pass',date:today},
+  {subject:'Отдельная дисциплина зачётки',semester:1,assessmentKind:'exam',control:'Экзамен',finalResult:'5',date:today}
+]}};
 const uid = 'test-offline-account-123456789';
 const botUid = 'test-bot-id';
 
@@ -203,6 +206,11 @@ async function interactions(page, edition) {
 
 async function gradeInteractions(page) {
   await go(page,'grades','Мои оценки');
+  const record=page.locator('.recordbook-card');
+  await record.waitFor();
+  assert.ok(await record.getByText('Отдельная дисциплина зачётки').isVisible());
+  assert.ok(await page.locator('.grade-analysis-card').filter({hasText:'Тестовая аттестация (тест)'}).getByText('Из электронной зачётки').isVisible());
+
   await page.locator('.grade-summary h2').filter({hasText:'Успеваемость'}).waitFor();
   const summary=page.locator('.grade-summary');
   assert.equal(await summary.locator('.grade-overview-metric').filter({hasText:'Экзамены'}).locator('strong').innerText(),'1');
@@ -438,7 +446,7 @@ async function offline(browser,origin) {
       const paths=await page.evaluate(async key=>{
         const cache=await caches.open(key);return (await cache.keys()).map(req=>req.url);
       },'absurd-shell:'+scope+':v'+version);
-      for(const asset of ['', 'app.css?v='+version, 'app.js?v='+version, 'auth-client.js?v=session-restore-4',...['app','app-check','auth'].map(x=>'vendor/firebase-'+x+'-compat.js?v=13.3.0'),'fonts/golos-text-cyrillic-wght-normal.woff2','fonts/golos-text-latin-wght-normal.woff2','fonts/manrope-cyrillic-wght-normal.woff2','fonts/manrope-latin-wght-normal.woff2'])
+      for(const asset of ['', 'app.css?v='+version, 'app.js?v='+version, 'auth-client.js?v=session-restore-5',...['app','app-check','auth'].map(x=>'vendor/firebase-'+x+'-compat.js?v=13.3.0'),'fonts/golos-text-cyrillic-wght-normal.woff2','fonts/golos-text-latin-wght-normal.woff2','fonts/manrope-cyrillic-wght-normal.woff2','fonts/manrope-latin-wght-normal.woff2'])
         assert.ok(paths.includes(scope+asset),scope+asset);
     }
     navigationDelay=4500;
@@ -462,7 +470,7 @@ async function offline(browser,origin) {
       write('absurd-polytech-link:'+uid,botUid);
       write('absurd-polytech-data:'+uid,{botUid,savedAt:1,snapshot:JSON.stringify([
         ...rows,{key:'$ruz-schedule',kind:'ruz-schedule',groupName:'4731204/60002',weeks:{test:lessons}},
-        {key:'$sdo-grades',portals:grades}
+        {key:'$sdo-grades',portals:Object.fromEntries(Object.entries(grades).filter(([k])=>k!=='$recordbook')),recordbook:grades.$recordbook}
       ])});
     },{uid,fixture,botUid,rows,lessons,grades});
     // Keep the two installed scopes open, then disconnect the origin itself.

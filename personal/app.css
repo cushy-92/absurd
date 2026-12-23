@@ -406,6 +406,12 @@
 .grade-mark-tile.excellent{background:#e5efce}.grade-mark-tile.good{background:#edf1df}.grade-mark-tile.fair{background:#fff0d9}.grade-mark-tile.bad{background:#f8e6e2}
 .grade-overview-prediction .grade-marks{margin-top:10px}
 @media(max-width:650px){.grade-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.grade-overview-metric{padding:10px 12px}.grade-overview-metric>strong{font-size:25px}.grade-overview-results{grid-template-columns:1fr;gap:8px}.grade-result-status,.grade-result-marks{padding:12px}.grade-mark-tile{padding:8px;font-size:12px}}
+
+.recordbook-card{margin-bottom:14px}
+.recordbook-card .card-head{gap:12px;align-items:flex-start}
+.recordbook-count{font-size:26px;line-height:1.15}
+.recordbook-semester .item-meta{margin:3px 0 0}
+.recordbook-semester .grade-item-score{text-align:right;font-size:15px;white-space:normal}
   
 /* Two consistent type roles across all pages: Golos for captions, Manrope for prominent content. */
 .eyebrow,.nav-label,.brandtag,.crumb,.date-pill,.profile-name,.profile-note,

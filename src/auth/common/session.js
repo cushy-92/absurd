@@ -91,7 +91,10 @@
     if (!Array.isArray(rows)) throw new Error('Unexpected PolytexBot snapshot');
     const schedule = rows.find(row => row?.key === '$ruz-schedule' && row.kind === 'ruz-schedule');
     const weeks = Object.values(schedule?.weeks || {});
-    const grades = rows.find(row => row?.key === '$sdo-grades')?.portals ?? null;
+    const gradeSnapshot = rows.find(row => row?.key === '$sdo-grades');
+    const grades = gradeSnapshot?.recordbook && typeof gradeSnapshot.recordbook === 'object'
+      ? {...(gradeSnapshot.portals || {}), $recordbook:gradeSnapshot.recordbook}
+      : gradeSnapshot?.portals ?? null;
     const deadlines = rows.filter(row => row?.key !== '$ruz-schedule' && row?.key !== '$sdo-grades');
     return [deadlines, weeks.flatMap(week => Array.isArray(week) ? week : []), grades, typeof schedule?.groupName === "string" ? schedule.groupName : ""];
   };

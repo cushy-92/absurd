@@ -36,6 +36,7 @@
     }
     function gradeAssessmentKind(row,settings={}){
       const valid=['pass','exam','diff','graded'];
+      if(['pass','exam','diff'].includes(row?.recordbookKind))return row.recordbookKind;
       if(valid.includes(settings.assessment)){
         if(settings.assessment==='graded'&&['exam','diff'].includes(row?.assessmentKind))return row.assessmentKind;
         return settings.assessment;
@@ -45,9 +46,33 @@
     }
     const gradeFinalValues=['pass','fail','5','4','3','2'];
     function gradeFinalResult(row,settings={}){
+      if(gradeFinalValues.includes(row?.recordbookResult))return {value:row.recordbookResult,source:"recordbook"};
       if(gradeFinalValues.includes(settings.finalResult))return {value:settings.finalResult,source:'manual'};
       if(gradeFinalValues.includes(String(row?.finalResult)))return {value:String(row.finalResult),source:'sdo'};
       return null;
+    }
+    function recordbookRows(book){
+      if(!book||!Array.isArray(book.rows))return [];
+      return book.rows.filter(r=>typeof r?.subject==='string'&&r.subject.trim()&&r.subject.length<=240&&Number.isInteger(r.semester)&&r.semester>=1&&r.semester<=30&&gradeFinalValues.includes(r.finalResult)&&['pass','exam','diff','unknown'].includes(r.assessmentKind));
+    }
+    function attachRecordbookResults(rows,book,today){
+      const norm=s=>typeof s==='string'?s.normalize('NFKC').trim().toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' '):'';
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(today))return rows;
+      const [y,m]=today.split('-').map(Number);
+      const start=m>=9?y+'-09-01':m<=2?(y-1)+'-09-01':y+'-03-01';
+      const end=m>=9?(y+1)+'-03-01':m<=2?y+'-03-01':y+'-09-01';
+      const current=recordbookRows(book).filter(r=>typeof r.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(r.date)&&r.date>=start&&r.date<end);
+      return rows.map(row=>{
+        const name=norm(row.subject);
+        if(!name||rows.filter(r=>norm(r.subject)===name).length!==1)return row;
+        const matches=current.filter(r=>norm(r.subject)===name&&r.assessmentKind!=='unknown'&&
+          (!row.assessmentKind||row.assessmentKind===r.assessmentKind||row.assessmentKind==='graded'&&['exam','diff'].includes(r.assessmentKind)));
+        if(!matches.length)return row;
+        const latest=matches.map(r=>r.date).sort().at(-1);
+        const exact=matches.filter(r=>r.date===latest);
+        if(new Set(exact.map(r=>r.finalResult+':'+r.assessmentKind+':'+r.semester)).size!==1)return row;
+        return {...row,recordbookResult:exact[0].finalResult,recordbookKind:exact[0].assessmentKind};
+      });
     }
     function gradeSummaryStats(entries){
       const stats={total:entries.length,pass:0,exam:0,diff:0,unknown:0,done:0,failed:0,pending:0,marks:{'5':0,'4':0,'3':0,'2':0,pass:0,fail:0},forecast:{'5':0,'4':0,'3':0,'2':0,pass:0,fail:0},forecastCount:0};
