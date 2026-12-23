@@ -1,6 +1,6 @@
     function personalBotSetup(){
       if(!polytechLinkKnown || offlineMode())return '';
-      const upload = `<p class="page-sub">В календаре СДО выбери «Экспортировать события», укажи период и нажми «Экспорт». Загрузи полученный файл сюда.</p>
+      const upload = `<a class="button small" href="./personal/#account">Подключить PolytexBot</a><p class="page-sub" style="margin-top:8px">Автоматическое подключение расписания, СДО, зачётки и учебного плана в личной версии Absurd.</p><p class="page-sub">В календаре СДО выбери «Экспортировать события», укажи период и нажми «Экспорт». Загрузи полученный файл сюда.</p>
         <button type="button" class="button small" data-import-deadlines>Загрузить дедлайны</button>
         <input type="file" id="deadlineIcsFile" accept=".ics,text/calendar" hidden>
         <p class="item-meta">Разовый импорт. Для новых заданий загрузи свежий файл. Оценки и пуши через бота подключаются отдельно.</p>`;
@@ -26,6 +26,6 @@
     function polytechPanel(){
       if(!window.absurdPolytech||!window.absurdAuthenticated)return '';
       const centralConnected=polytechBotUid===window.absurdPolytech.centralUid;
-      const connection=centralConnected?`<div style="margin-top:16px"><strong>PolytexBot подключён</strong><p class="page-sub">Действующее подключение сохранено. После отключения повторное подключение через пароль недоступно.</p><button type="button" class="button ghost small" data-polytech-central-unlink>Отключить PolytexBot</button></div>`:polytechBotUid?`<p class="page-sub">Действующая привязка сохранена.</p><button type="button" class="button ghost small" data-polytech-unlink>Отключить бота</button>`:personalBotSetup();
+      const connection=centralConnected?`<div style="margin-top:16px"><strong>PolytexBot подключён</strong><p class="page-sub">Действующее подключение сохранено. Настройки подключения доступны в <a href="./personal/#account">личной версии Absurd</a>.</p><button type="button" class="button ghost small" data-polytech-central-unlink>Отключить PolytexBot</button></div>`:polytechBotUid?`<p class="page-sub">Действующая привязка сохранена.</p><button type="button" class="button ghost small" data-polytech-unlink>Отключить бота</button>`:personalBotSetup();
       return `<section class="card schedule-day" style="max-width:620px"><h2>Учёба · СПбПУ</h2>${polytechBotUid?'<p class="page-sub">Бот переносит расписание, дедлайны и оценки.</p>':''}${polytechStatus?`<p class="page-sub">${safe(polytechStatus)}</p>`:''}${connection}</section>`;
     }

@@ -76,7 +76,7 @@ const grades = {LMS:[
 const uid = 'test-offline-account-123456789';
 const botUid = 'test-bot-id';
 
-const mockAuthFor = (group="4731204/60002") => `(() => {
+const mockAuthFor = (group="4731204/60002",gradeFixture=grades,connected=true) => `(() => {
   const data = ${JSON.stringify(fixture)};
   const cached = () => ({ exists:true, state:JSON.parse(localStorage.getItem("mock-cloud-state")||JSON.stringify(data)), savedAt:1 });
   window.__writes = [];
@@ -90,8 +90,9 @@ const mockAuthFor = (group="4731204/60002") => `(() => {
   window.absurdPolytech = {
     centralUid: ${JSON.stringify(botUid)},
     ownerUid: () => ${JSON.stringify(uid)},
-    watchLinks: fn => {fn(${JSON.stringify(botUid)});return ()=>{};},
-    watchSnapshot: (_, fn) => {fn(${JSON.stringify(rows)}, ${JSON.stringify(lessons)}, ${JSON.stringify(grades)}, true, 1, ${JSON.stringify(group)});return ()=>{};},
+    watchLinks: fn => {fn(${JSON.stringify(connected?botUid:'')});return ()=>{};},
+    connectCentral: async ({groupName,portalConsent})=>{window.__connectedFixture={groupName,portalConsent};},
+    watchSnapshot: (_, fn) => {fn(${JSON.stringify(rows)}, ${JSON.stringify(lessons)}, ${JSON.stringify(gradeFixture)}, true, 1, ${JSON.stringify(group)});return ()=>{};},
   };
   document.querySelector('.app').inert = false;
   document.querySelector('#mobileNav').inert = false;
@@ -110,7 +111,7 @@ async function go(page, view, title) {
     if (!n) await page.locator('#content h1').filter({hasText:title}).waitFor({state:'visible'});
   });
 }
-async function setup(browser, origin, prefix, edition, mobile, group="4731204/60002") {
+async function setup(browser, origin, prefix, edition, mobile, group="4731204/60002",gradeFixture=grades,connected=true) {
   const context = await browser.newContext({
     viewport: mobile ? {width:390,height:844} : {width:1280,height:900},
     timezoneId:'UTC', serviceWorkers:'block', reducedMotion:'reduce',
@@ -120,7 +121,7 @@ async function setup(browser, origin, prefix, edition, mobile, group="4731204/60
   page.on('pageerror', e => errors.push(e.message));
   await context.route('https://**/*', r => r.fulfill({status:200,contentType:'application/javascript',body:''}));
   await context.route('**/vendor/firebase-*-compat.js?*',r=>r.fulfill({status:200,contentType:'application/javascript',body:''}));
-  await context.route('**/auth-client.js?*', r => r.fulfill({status:200,contentType:'application/javascript',body:mockAuthFor(group)}));
+  await context.route('**/auth-client.js?*', r => r.fulfill({status:200,contentType:'application/javascript',body:mockAuthFor(group,gradeFixture,connected)}));
   await page.goto(origin + prefix + edition + '#home');
   await page.locator('#cloudLoading').waitFor({state:'detached'});
   assert.ok(await page.evaluate(async()=>{const fonts=await document.fonts.load('600 16px "Golos Text Variable"','Баллы 3/3');return fonts.length>0&&fonts.every(f=>f.status==='loaded')}));
@@ -431,7 +432,7 @@ async function offline(browser,origin) {
       const paths=await page.evaluate(async key=>{
         const cache=await caches.open(key);return (await cache.keys()).map(req=>req.url);
       },'absurd-shell:'+scope+':v'+version);
-      for(const asset of ['', 'app.css?v='+version, 'app.js?v='+version, 'auth-client.js?v=session-restore-5',...['app','app-check','auth'].map(x=>'vendor/firebase-'+x+'-compat.js?v=13.3.0'),'fonts/golos-text-cyrillic-wght-normal.woff2','fonts/golos-text-latin-wght-normal.woff2','fonts/manrope-cyrillic-wght-normal.woff2','fonts/manrope-latin-wght-normal.woff2'])
+      for(const asset of ['', 'app.css?v='+version, 'app.js?v='+version, 'auth-client.js?v=session-restore-6',...['app','app-check','auth'].map(x=>'vendor/firebase-'+x+'-compat.js?v=13.3.0'),'fonts/golos-text-cyrillic-wght-normal.woff2','fonts/golos-text-latin-wght-normal.woff2','fonts/manrope-cyrillic-wght-normal.woff2','fonts/manrope-latin-wght-normal.woff2'])
         assert.ok(paths.includes(scope+asset),scope+asset);
     }
     navigationDelay=4500;
@@ -554,6 +555,45 @@ async function offline(browser,origin) {
         const restoredBefore=await coldStart(browser,origin,'/baseline/',edition,false,true);
         assert.ok(restoredBefore-restored>500,'cold returning session did not overlap auth and data');
       }
+    }
+    for(const edition of ['', 'personal/']){
+      const planFixture={...grades,$recordbook:{...grades.$recordbook,plan:{workStatus:'ok',programStatus:'ok',work:{"1":[
+        {subject:'Тестовый экзамен',semesters:[1],assessmentKind:'exam',control:'Экзамен',hours:108},
+        {subject:'Новый предмет из плана',semesters:[1],assessmentKind:'pass',control:'Зачёт',hours:36},
+        {subject:'Невыбранный вариант',semesters:[1],assessmentKind:'pass',control:'Зачёт',group:'Выбор'}
+      ],"2":[{subject:'Предмет будущего семестра',semesters:[2],assessmentKind:'exam',hours:72}]},program:[]}}};
+      const trial=await setup(browser,origin,'/absurd/',edition,true,'4731204/60002',planFixture);
+      try{
+        await go(trial.page,'grades','Мои оценки');
+        const added=trial.page.locator('.grade-analysis-card').filter({hasText:'Новый предмет из плана'});
+        await added.waitFor();
+        assert.ok(await added.getByText('По учебному плану · зачёт · 36 ч',{exact:false}).isVisible());
+        assert.equal(await trial.page.locator('.grade-analysis-card').filter({hasText:'Невыбранный вариант'}).count(),0);
+        assert.equal(await trial.page.locator('.grade-analysis-card').filter({hasText:'Предмет будущего семестра'}).count(),0);
+        await trial.page.locator('.study-plan-card > summary').click();
+        await trial.page.locator('.study-plan-card').getByText('Невыбранный вариант').waitFor();
+        assert.deepEqual(trial.errors,[]);
+        console.log('study plan:',edition||'root','mandatory missing course and unselected elective checked');
+      }finally{await trial.context.close()}
+    }
+    for(const consent of [false,true]){
+      const trial=await setup(browser,origin,'/absurd/','personal/',true,'fixture-group',grades,false);
+      try{
+        await go(trial.page,'account','Личный аккаунт');
+        const form=trial.page.locator('#polytechCentralForm');
+        await form.waitFor();
+        const check=form.locator('input[name="portalConsent"]');
+        assert.equal(await check.isChecked(),false);
+        await form.locator('input[name="username"]').fill('synthetic-user');
+        await form.locator('input[name="password"]').fill('synthetic-password');
+        await form.locator('input[name="groupName"]').fill('fixture-group');
+        if(consent)await check.check();
+        await form.locator('button[type="submit"]').click();
+        await trial.page.waitForFunction(()=>Boolean(window.__connectedFixture));
+        assert.deepEqual(await trial.page.evaluate(()=>window.__connectedFixture),{groupName:'fixture-group',portalConsent:consent});
+        assert.deepEqual(trial.errors,[]);
+        console.log('new account:',consent?'portal opt-in':'Moodle-only');
+      }finally{await trial.context.close()}
     }
     await offline(browser,origin);
   } finally {

@@ -18,7 +18,7 @@
       button.disabled=true;feedback.hidden=false;feedback.textContent='Шифрую данные и подключаю СПбПУ…';
       try{
         const values=new FormData(form);
-        await window.absurdPolytech.connectCentral({username:values.get('username'),password:values.get('password'),groupName:values.get('groupName')});
+        await window.absurdPolytech.connectCentral({username:values.get('username'),password:values.get('password'),groupName:values.get('groupName'),portalConsent:values.get('portalConsent')==='yes'});
         form.elements.password.value='';
         polytechStatus='PolytexBot подключён. Первая синхронизация появится после ближайшей проверки.';
         renderSafe();

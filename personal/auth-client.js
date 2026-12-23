@@ -221,14 +221,14 @@ ffs+Jl1W616eyMuQQ3+qfvLYYtanP1HJIveGIdX0fteVAgMBAAE=
       const binary = atob(CENTRAL_PUBLIC_KEY.replace(/-----[^-]+-----|\s/g, ''));
       return Uint8Array.from(binary, character => character.charCodeAt(0));
     };
-    async function encryptPolytechCredentials(username, password) {
+    async function encryptPolytechCredentials(username, password, portalConsent) {
       if (!window.crypto?.subtle) throw new Error('Шифрование недоступно в этом браузере.');
       const publicKey = await crypto.subtle.importKey(
         'spki', publicKeyBytes(), { name: 'RSA-OAEP', hash: 'SHA-256' }, false, ['encrypt']
       );
       const aesKey = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt']);
       const iv = crypto.getRandomValues(new Uint8Array(12));
-      const plaintext = new TextEncoder().encode(JSON.stringify({ username, password }));
+      const plaintext = new TextEncoder().encode(JSON.stringify({ username, password, portalConsent:portalConsent===true }));
       const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, aesKey, plaintext);
       const rawKey = await crypto.subtle.exportKey('raw', aesKey);
       const wrappedKey = await crypto.subtle.encrypt({ name: 'RSA-OAEP' }, publicKey, rawKey);
@@ -247,7 +247,7 @@ ffs+Jl1W616eyMuQQ3+qfvLYYtanP1HJIveGIdX0fteVAgMBAAE=
     window.absurdPolytech = {
       centralUid: CENTRAL_BOT_UID,
       ownerUid: () => polytechRef('polytechLinks').id,
-      async connectCentral({ username, password, groupName }) {
+      async connectCentral({ username, password, groupName, portalConsent }) {
         const user = auth.currentUser;
         if (!user?.emailVerified) throw new Error('Подтверди почту в Absurd.');
         username = String(username || '').trim();
@@ -259,7 +259,7 @@ ffs+Jl1W616eyMuQQ3+qfvLYYtanP1HJIveGIdX0fteVAgMBAAE=
         if (!/^[\p{L}\p{N}][\p{L}\p{N}/ ._-]{0,79}$/u.test(groupName)) {
           throw new Error('Проверь номер группы.');
         }
-        const encrypted = await encryptPolytechCredentials(username, password);
+        const encrypted = await encryptPolytechCredentials(username, password, portalConsent===true);
         if (auth.currentUser !== user) throw new Error('Аккаунт изменился. Подключи СПбПУ ещё раз.');
         const batch = firebase.firestore().batch();
         batch.set(polytechRef('polytechConnections'), { ...encrypted, groupName, active: true });

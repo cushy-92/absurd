@@ -275,7 +275,7 @@
     }
     function personalBotSetup(){
       if(!polytechLinkKnown || offlineMode())return '';
-      const upload = `<p class="page-sub">В календаре СДО выбери «Экспортировать события», укажи период и нажми «Экспорт». Загрузи полученный файл сюда.</p>
+      const upload = `<a class="button small" href="./personal/#account">Подключить PolytexBot</a><p class="page-sub" style="margin-top:8px">Автоматическое подключение расписания, СДО, зачётки и учебного плана в личной версии Absurd.</p><p class="page-sub">В календаре СДО выбери «Экспортировать события», укажи период и нажми «Экспорт». Загрузи полученный файл сюда.</p>
         <button type="button" class="button small" data-import-deadlines>Загрузить дедлайны</button>
         <input type="file" id="deadlineIcsFile" accept=".ics,text/calendar" hidden>
         <p class="item-meta">Разовый импорт. Для новых заданий загрузи свежий файл. Оценки и пуши через бота подключаются отдельно.</p>`;
@@ -301,7 +301,7 @@
     function polytechPanel(){
       if(!window.absurdPolytech||!window.absurdAuthenticated)return '';
       const centralConnected=polytechBotUid===window.absurdPolytech.centralUid;
-      const connection=centralConnected?`<div style="margin-top:16px"><strong>PolytexBot подключён</strong><p class="page-sub">Действующее подключение сохранено. После отключения повторное подключение через пароль недоступно.</p><button type="button" class="button ghost small" data-polytech-central-unlink>Отключить PolytexBot</button></div>`:polytechBotUid?`<p class="page-sub">Действующая привязка сохранена.</p><button type="button" class="button ghost small" data-polytech-unlink>Отключить бота</button>`:personalBotSetup();
+      const connection=centralConnected?`<div style="margin-top:16px"><strong>PolytexBot подключён</strong><p class="page-sub">Действующее подключение сохранено. Настройки подключения доступны в <a href="./personal/#account">личной версии Absurd</a>.</p><button type="button" class="button ghost small" data-polytech-central-unlink>Отключить PolytexBot</button></div>`:polytechBotUid?`<p class="page-sub">Действующая привязка сохранена.</p><button type="button" class="button ghost small" data-polytech-unlink>Отключить бота</button>`:personalBotSetup();
       return `<section class="card schedule-day" style="max-width:620px"><h2>Учёба · СПбПУ</h2>${polytechBotUid?'<p class="page-sub">Бот переносит расписание, дедлайны и оценки.</p>':''}${polytechStatus?`<p class="page-sub">${safe(polytechStatus)}</p>`:''}${connection}</section>`;
     }
     document.addEventListener('click',async event=>{
@@ -434,6 +434,7 @@
     function gradeAssessmentKind(row,settings={}){
       const valid=['pass','exam','diff','graded'];
       if(['pass','exam','diff'].includes(row?.recordbookKind))return row.recordbookKind;
+      if(['pass','exam','diff'].includes(row?.planKind))return row.planKind;
       if(valid.includes(settings.assessment)){
         if(settings.assessment==='graded'&&['exam','diff'].includes(row?.assessmentKind))return row.assessmentKind;
         return settings.assessment;
@@ -452,33 +453,73 @@
       if(!book||!Array.isArray(book.rows))return [];
       return book.rows.filter(r=>typeof r?.subject==='string'&&r.subject.trim()&&r.subject.length<=240&&Number.isInteger(r.semester)&&r.semester>=1&&r.semester<=30&&gradeFinalValues.includes(r.finalResult)&&['pass','exam','diff','unknown'].includes(r.assessmentKind));
     }
-    function attachRecordbookResults(rows,book,today){
-      const clean=s=>typeof s==='string'?s.normalize('NFKC').trim().replace(/\s+/g,' '):'';
-      const norm=s=>clean(s).toLowerCase().replace(/ё/g,'е').replace(/\s*:\s*/g,' ');
-      if(!/^\d{4}-\d{2}-\d{2}$/.test(today))return rows;
+    const cleanGradeName=s=>typeof s==='string'?s.normalize('NFKC').trim().replace(/\s+/g,' '):'';
+    const normGradeName=s=>cleanGradeName(s).toLowerCase().replace(/ё/g,'е').replace(/\s*:\s*/g,' ');
+    function gradeSubjectMatches(row,record){
+      const source=cleanGradeName(row.subject),official=cleanGradeName(record.subject);
+      if(!source||!official)return false;
+      if(normGradeName(source)===normGradeName(official))return true;
+      const bare=source.replace(/\s*\(\d{1,2}\s*курс\)\s*$/i,'');
+      if(normGradeName(bare)===normGradeName(official))return true;
+      const teacher=bare.match(/\s+[А-ЯЁ][а-яё-]+\s+[А-ЯЁ][а-яё-]+\s+[А-ЯЁ][а-яё-]+(?:ович|евич|овна|евна)$/u);
+      return Boolean(teacher&&normGradeName(bare.slice(0,teacher.index))===normGradeName(official));
+    }
+    function datedRecordbookRows(book,today){
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(today))return [];
       const [y,m]=today.split('-').map(Number);
       const start=m>=9?y+'-09-01':m<=2?(y-1)+'-09-01':y+'-03-01';
       const end=m>=9?(y+1)+'-03-01':m<=2?y+'-03-01':y+'-09-01';
-      const all=recordbookRows(book);
-      const dated=all.filter(r=>typeof r.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(r.date)&&r.date>=start&&r.date<end);
-      const datedSemesters=new Set(dated.map(r=>r.semester));
-      // A blank date is not a forecast. An independently dated record must identify
-      // the same current semester before an undated result can update a course.
-      const current=datedSemesters.size===1?[...dated,...all.filter(r=>!r.date&&datedSemesters.has(r.semester))]:dated;
-      function sameSubject(row,record){
-        const source=clean(row.subject),official=clean(record.subject);
-        if(!source||!official)return false;
-        if(norm(source)===norm(official))return true;
-        // Moodle often adds a lecturer's full name and '(1 курс)'. Do not
-        // accept arbitrary prefix matches or another academic discipline.
-        const bare=source.replace(/\s*\(\d{1,2}\s*курс\)\s*$/i,'');
-        if(norm(bare)===norm(official))return true;
-        const teacher=bare.match(/\s+[А-ЯЁ][а-яё-]+\s+[А-ЯЁ][а-яё-]+\s+[А-ЯЁ][а-яё-]+(?:ович|евич|овна|евна)$/u);
-        return Boolean(teacher&&norm(bare.slice(0,teacher.index))===norm(official));
+      return recordbookRows(book).filter(r=>typeof r.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(r.date)&&r.date>=start&&r.date<end);
+    }
+    function planRows(raw){
+      return Array.isArray(raw)?raw.filter(r=>typeof r?.subject==='string'&&r.subject.trim()&&r.subject.length<=240&&Array.isArray(r.semesters)&&r.semesters.every(v=>Number.isInteger(v)&&v>=1&&v<=30)&&['pass','exam','diff','unknown'].includes(r.assessmentKind)):[];
+    }
+    function currentPlanSemester(book,today){
+      const work=book?.plan?.work;
+      if(!work||typeof work!=='object'||Array.isArray(work)||!/^\d{4}-\d{2}-\d{2}$/.test(today))return null;
+      const sems=Object.keys(work).map(Number).filter(s=>Number.isInteger(s)&&s>=1&&s<=30&&planRows(work[s]).length).sort((a,b)=>a-b);
+      const dated=new Set(datedRecordbookRows(book,today).map(r=>r.semester));
+      if(dated.size===1&&sems.includes([...dated][0]))return [...dated][0];
+      if(dated.size>0)return null;
+      // Current-year work plan is segmented by semester. Fall is odd, spring even.
+      const month=Number(today.slice(5,7)),parity=month>=9||month<=2?1:0;
+      const candidates=sems.filter(s=>s%2===parity);
+      return candidates.length===1&&sems.length<=2?candidates[0]:null;
+    }
+    function attachStudyPlan(rows,book,today){
+      const sem=currentPlanSemester(book,today);
+      if(sem===null)return rows;
+      const official=planRows(book.plan.work[sem]);
+      const names=recordbookRows(book).filter(r=>r.semester===sem);
+      const hasSelection=r=>!r.group||rows.some(row=>gradeSubjectMatches(row,r))||names.some(row=>gradeSubjectMatches(row,r));
+      const eligible=official.filter(hasSelection);
+      const unique=eligible.filter((r,i)=>eligible.findIndex(x=>normGradeName(x.subject)===normGradeName(r.subject)&&x.assessmentKind===r.assessmentKind)===i);
+      const result=rows.map(row=>{
+        const matches=unique.filter(r=>gradeSubjectMatches(row,r));
+        if(matches.length!==1||rows.filter(other=>gradeSubjectMatches(other,matches[0])).length!==1)return row;
+        const p=matches[0],k=p.assessmentKind;
+        return {...row,planHours:p.hours,planSemester:sem,
+           ...(['pass','exam','diff'].includes(k)?{planKind:k,assessmentKind:k,assessment:k==='pass'?'pass':'graded'}:{})};
+      });
+      for(const p of unique){
+        if(rows.some(row=>gradeSubjectMatches(row,p)))continue;
+        // When different controls share a subject, keep distinct rows rather than guessing.
+        const k=p.assessmentKind;
+        result.push({subject:p.subject,grade:'-',portal:'PLAN',key:JSON.stringify(['PLAN',sem,normGradeName(p.subject),k]),
+          planOnly:true,planHours:p.hours,planSemester:sem,planKind:k,assessmentKind:k,
+          assessment:k==='pass'?'pass':['exam','diff'].includes(k)?'graded':null});
       }
+      return result;
+    }
+    function attachRecordbookResults(rows,book,today){
+      const all=recordbookRows(book),dated=datedRecordbookRows(book,today);
+      const datedSemesters=new Set(dated.map(r=>r.semester));
+      const sem=currentPlanSemester(book,today);
+      // A date or a uniquely identified current work-plan semester is required for undated records.
+      const current=sem!==null?[...dated,...all.filter(r=>!r.date&&r.semester===sem)]:datedSemesters.size===1?[...dated,...all.filter(r=>!r.date&&datedSemesters.has(r.semester))]:dated;
       const compatible=(row,r)=>r.assessmentKind!=='unknown'&&
-        (!row.assessmentKind||row.assessmentKind===r.assessmentKind||row.assessmentKind==='graded'&&['exam','diff'].includes(r.assessmentKind));
-      const match=(row,r)=>sameSubject(row,r)&&compatible(row,r);
+        (!row.assessmentKind||row.assessmentKind==='unknown'||row.assessmentKind===r.assessmentKind||row.assessmentKind==='graded'&&['exam','diff'].includes(r.assessmentKind));
+      const match=(row,r)=>gradeSubjectMatches(row,r)&&compatible(row,r);
       return rows.map(row=>{
         const matches=current.filter(r=>match(row,r)&&rows.filter(other=>match(other,r)).length===1);
         if(!matches.length||new Set(matches.map(r=>r.semester+':'+r.assessmentKind)).size!==1)return row;
@@ -682,7 +723,7 @@
       state.order=[...next,...state.order.filter(key=>!present.has(key))];
       return state;
     }
-    const gradePortalLabels={LMS:'СПбПУ',IBSIB:'ИБСиБ',HUM:'Гуманитарный'};
+    const gradePortalLabels={LMS:'СПбПУ',IBSIB:'ИБСиБ',HUM:'Гуманитарный',PLAN:'Учебный план'};
     const gradeNumber=n=>new Intl.NumberFormat('ru-RU',{maximumFractionDigits:4}).format(n);
     function gradeRows(){
       if(!polytechGrades||typeof polytechGrades!=='object'||Array.isArray(polytechGrades))return [];
@@ -698,7 +739,7 @@
           return {...row,specialCalculators:specialGradeCalculatorsForGroup(polytechGroup),assessment,assessmentKind:knownKind,assessmentSource:fromSdo?'sdo':scheduled?'schedule':null,portal:code,key:JSON.stringify([code,Number.isSafeInteger(row.courseId)&&row.courseId>0?row.courseId:row.subject])};
         }):[])
         .sort((a,b)=>a.subject.localeCompare(b.subject,'ru'));
-      return attachRecordbookResults(rows,polytechGrades.$recordbook,todayISO());
+      return attachRecordbookResults(attachStudyPlan(rows,polytechGrades.$recordbook,todayISO()),polytechGrades.$recordbook,todayISO()).sort((a,b)=>a.subject.localeCompare(b.subject,'ru'));
     }
     const gradeGripIcon='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="5" r="1.8"/><circle cx="15" cy="5" r="1.8"/><circle cx="9" cy="12" r="1.8"/><circle cx="15" cy="12" r="1.8"/><circle cx="9" cy="19" r="1.8"/><circle cx="15" cy="19" r="1.8"/></svg>';
     const gradeEyeIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M3 3l18 18"/></svg>';
@@ -898,6 +939,24 @@
         ${semesters.length?semesters.map((sem,index)=>`<details class="grade-settings recordbook-semester"${index===0?' open':''}><summary>Семестр ${sem}</summary><div class="grade-item-list">${rows.filter(r=>r.semester===sem).map(r=>`<div class="list-item grade-item-row"><div><div class="grade-item-title">${safe(r.subject)}</div><p class="item-meta">${safe(r.control||'')}${/^\d{4}-\d{2}-\d{2}$/.test(r.date||'')?' · '+safe(formatDate(r.date)):''}</p></div><span class="grade-item-score">${safe(r.finalResult==='pass'?'Зачтено':gradeFinalLabel(r.finalResult))}</span></div>`).join('')}</div></details>`).join(''):book.status==='ok'?'<p class="page-sub">В зачётке пока нет выставленных результатов.</p>':''}
         ${book.partial?'<p class="page-sub">Показаны последние доступные записи.</p>':''}</section>`;
     }
+    function studyPlanPanel(){
+      const book=polytechGrades?.$recordbook,plan=book?.plan;
+      if(!plan||typeof plan!=='object')return '';
+      const work=plan.work&&typeof plan.work==='object'&&!Array.isArray(plan.work)?plan.work:{};
+      const program=planRows(plan.program),current=currentPlanSemester(book,todayISO());
+      const terms=[...new Set([...Object.keys(work).map(Number).filter(x=>Number.isInteger(x)&&x>=1&&x<=30),...program.flatMap(r=>r.semesters)])].sort((a,b)=>a-b);
+      const rowHtml=(r,yearPlan)=>`<div class="list-item grade-item-row"><div><div class="grade-item-title">${safe(r.subject)}</div><p class="item-meta">${safe(r.control||'Вид аттестации не указан')}${r.group?' · '+safe(r.group):''}</p></div><span class="grade-item-score">${Number.isFinite(r.hours)?gradeNumber(r.hours)+' ч'+(!yearPlan&&r.semesters.length>1?' всего':''):'—'}</span></div>`;
+      const ordered=current?[current,...terms.filter(n=>n!==current)]:terms;
+      return `<details class="card study-plan-card"><summary><span class="card-title">Учебный план</span><span class="page-sub">${current?'Текущий семестр: '+current:'По семестрам'}</span></summary>
+        ${plan.workStatus!=='ok'&&plan.programStatus!=='ok'?'<p class="page-sub">Не удалось обновить учебный план.</p>':''}
+        ${ordered.map(sem=>{
+          const annual=planRows(work[sem]),list=annual.length?annual:program.filter(r=>r.semesters.includes(sem));
+          if(!list.length)return '';
+          return `<details class="grade-settings study-plan-semester"${sem===current?' open':''}><summary>Семестр ${sem}${sem===current?' · Сейчас':''}</summary><div class="grade-item-list">${list.map(r=>rowHtml(r,Boolean(annual.length))).join('')}</div></details>`;
+        }).join('')}
+        ${program.some(r=>!r.semesters.length)?`<details class="grade-settings study-plan-semester"><summary>Без указанного семестра</summary><div class="grade-item-list">${program.filter(r=>!r.semesters.length).map(r=>rowHtml(r,false)).join('')}</div></details>`:''}
+        ${plan.partial?'<p class="page-sub">План отображён частично.</p>':''}</details>`;
+    }
     function gradeOverview(entries,totalRows){
       const stats=gradeSummaryStats(entries);
       const metric=(label,value,extra='')=>`<div class="grade-overview-metric"><span>${label}</span><strong>${value}</strong>${extra?'<small>'+safe(extra)+'</small>':''}</div>`;
@@ -944,7 +1003,7 @@
           const max=typeof item.max==='number'&&Number.isFinite(item.max)&&item.max>0?'/'+gradeNumber(item.max):'';
           return `<div class="list-item grade-item-row"><div class="grade-item-title">${safe(item.title)}</div><span class="grade-item-score${item.grade==='Нет оценки'?' empty-score':''}" ${item.grade==='Нет оценки'?'title="Нет оценки"':''}>${measured?safe(gradeNumber(measured.score)+max):safe(item.grade==='Нет оценки'?'-'+max:item.grade)}</span></div>`;
         }).join('')}</div></details>`:'';
-        return `<article class="card grade-analysis-card" data-grade-sort-item="${safe(row.key)}"><div class="grade-analysis-head"><div class="grade-title"><span class="eyebrow">${safe(gradePortalLabels[row.portal]||row.portal)}</span><h2>${safe(row.subject)}</h2><p class="grade-course-meta">Оценка на СДО: <strong>${safe(missing?'-':row.grade)}</strong>${kind!=='unknown'?' · '+gradeKindLabel(kind):''}</p></div><div class="grade-analysis-side"><div class="grade-subject-controls">${gradeEyeButton('course',row.key,'',row.subject)}</div><span class="grade-analysis-value${missing&&!range&&p.points===null?' empty-score':''}">${safe(value)}</span></div></div>
+        return `<article class="card grade-analysis-card" data-grade-sort-item="${safe(row.key)}"><div class="grade-analysis-head"><div class="grade-title"><span class="eyebrow">${safe(gradePortalLabels[row.portal]||row.portal)}</span><h2>${safe(row.subject)}</h2><p class="grade-course-meta">${row.planOnly?'По учебному плану':'Оценка на СДО: <strong>'+safe(missing?'-':row.grade)+'</strong>'}${kind!=='unknown'?' · '+gradeKindLabel(kind):''}${Number.isFinite(row.planHours)?' · '+gradeNumber(row.planHours)+' ч':''}</p></div><div class="grade-analysis-side"><div class="grade-subject-controls">${gradeEyeButton('course',row.key,'',row.subject)}</div><span class="grade-analysis-value${missing&&!range&&p.points===null?' empty-score':''}">${safe(value)}</span></div></div>
           ${label?`<div class="grade-analysis-info"><span class="grade-analysis-badge ${badge}">${safe(label)}</span>${p.points!==null?`<small>${safe(src[p.source]||'')}</small>`:''}</div>`:''}
           ${p.points!==null?`<div class="grade-progress" role="progressbar" aria-label="Накопленные баллы" aria-valuenow="${p.points}" aria-valuemin="0" aria-valuemax="100"><span style="width:${p.points}%"></span>${p.target!==null?`<i style="left:${p.target}%"></i>`:''}</div>`:range?`<div class="grade-progress journal-progress" role="progressbar" aria-label="Баллы по журналу СДО" aria-valuenow="${range.score}" aria-valuemin="${range.min}" aria-valuemax="${range.max}"><span style="width:${(range.score-range.min)/(range.max-range.min)*100}%;background:#c9b9e8"></span></div>`:''}
           ${final?`<div class="grade-forecast"><strong>Итог: ${safe(gradeFinalLabel(final.value))}</strong>${final.source==='recordbook'?'':`<span>${final.source==='manual'?'Внесено вручную':'Результат из СДО'}</span>`}</div>`:gradeLabel(result)?`<div class="grade-forecast"><strong>${estimate?'Предварительный прогноз':'Расчёт по баллам'}: ${safe(gradeLabel(result))}</strong>${estimate?'':'<span>Не итоговая ведомость.</span>'}</div>`:''}
@@ -1028,7 +1087,7 @@
       const partial=reports.length>0&&reports.length<3&&polytechBotUid===window.absurdPolytech?.centralUid;
       return `<div class="entry-head schedule-heading"><div class="schedule-title-row grades-title-row"><div class="grades-title"><a class="calendar-tool" href="#deadlines" data-go="deadlines" aria-label="Вернуться к дедлайнам" title="Вернуться к дедлайнам"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg></a><h1>Мои оценки</h1></div></div><p class="page-sub">Текущие баллы, правила и сценарии итоговой оценки.</p></div>
         ${partial?'<p class="page-sub" role="status">Данные пока получены не со всех порталов СДО.</p>':''}
-        ${recordbookPanel()}${gradeAnalytics(allRows)}${body?`<section class="card grades-card">${body}</section>`:''}`;
+        ${recordbookPanel()}${studyPlanPanel()}${gradeAnalytics(allRows)}${body?`<section class="card grades-card">${body}</section>`:''}`;
     }
     function deadlines(){
       const rows=[...data.deadlines.map((deadline,index)=>({...deadline,index})),...botDeadlines()]
@@ -1408,7 +1467,7 @@
     function updateOfflineReady(){
       const label=$('#offlineReady');
       if(!label)return;
-      const ready=!offlineMode()&&navigator.serviceWorker?.controller?.scriptURL===new URL('./offline-worker.js?v=48',location.href).href&&window.absurdState?.readCached()?.exists;
+      const ready=!offlineMode()&&navigator.serviceWorker?.controller?.scriptURL===new URL('./offline-worker.js?v=52',location.href).href&&window.absurdState?.readCached()?.exists;
       label.hidden=!ready;
       if(ready)label.textContent='Офлайн-копия готова на этом устройстве';
     }
@@ -1429,7 +1488,7 @@
     bind();
     renderSafe();
     updateOfflineNotice();
-    if('serviceWorker' in navigator&&!offlineMode()) navigator.serviceWorker.register('./offline-worker.js?v=48').catch(()=>{});
+    if('serviceWorker' in navigator&&!offlineMode()) navigator.serviceWorker.register('./offline-worker.js?v=52').catch(()=>{});
     const calendarClock=()=>todayISO()+':'+[...data.events,...ruzLessons].map(event=>Number(eventTimePassed(event))).join('')+':'+[...data.deadlines,...botDeadlines()].map(deadline=>deadlineStatus(deadline)).join('|');
     let lastCalendarClock=calendarClock();
     function refreshCalendarClock(){

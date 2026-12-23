@@ -411,6 +411,12 @@
 .recordbook-card .card-head{gap:12px;align-items:flex-start}
 .recordbook-semester .item-meta{margin:3px 0 0}
 .recordbook-semester .grade-item-score{text-align:right;font-size:15px;white-space:normal}
+
+.study-plan-card{margin-bottom:14px}
+.study-plan-card>summary{cursor:pointer}
+.study-plan-card>summary .page-sub{display:block;margin:5px 0 0 18px}
+.study-plan-semester .item-meta{margin:3px 0 0}
+.study-plan-semester .grade-item-score{text-align:right;font-size:15px}
   
 /* Two consistent type roles across all pages: Golos for captions, Manrope for prominent content. */
 .eyebrow,.nav-label,.brandtag,.crumb,.date-pill,.profile-name,.profile-note,

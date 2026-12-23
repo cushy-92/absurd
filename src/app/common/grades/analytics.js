@@ -1,4 +1,4 @@
-    const gradePortalLabels={LMS:'СПбПУ',IBSIB:'ИБСиБ',HUM:'Гуманитарный'};
+    const gradePortalLabels={LMS:'СПбПУ',IBSIB:'ИБСиБ',HUM:'Гуманитарный',PLAN:'Учебный план'};
     const gradeNumber=n=>new Intl.NumberFormat('ru-RU',{maximumFractionDigits:4}).format(n);
     function gradeRows(){
       if(!polytechGrades||typeof polytechGrades!=='object'||Array.isArray(polytechGrades))return [];
@@ -14,7 +14,7 @@
           return {...row,specialCalculators:specialGradeCalculatorsForGroup(polytechGroup),assessment,assessmentKind:knownKind,assessmentSource:fromSdo?'sdo':scheduled?'schedule':null,portal:code,key:JSON.stringify([code,Number.isSafeInteger(row.courseId)&&row.courseId>0?row.courseId:row.subject])};
         }):[])
         .sort((a,b)=>a.subject.localeCompare(b.subject,'ru'));
-      return attachRecordbookResults(rows,polytechGrades.$recordbook,todayISO());
+      return attachRecordbookResults(attachStudyPlan(rows,polytechGrades.$recordbook,todayISO()),polytechGrades.$recordbook,todayISO()).sort((a,b)=>a.subject.localeCompare(b.subject,'ru'));
     }
     const gradeGripIcon='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="5" r="1.8"/><circle cx="15" cy="5" r="1.8"/><circle cx="9" cy="12" r="1.8"/><circle cx="15" cy="12" r="1.8"/><circle cx="9" cy="19" r="1.8"/><circle cx="15" cy="19" r="1.8"/></svg>';
     const gradeEyeIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M3 3l18 18"/></svg>';
@@ -214,6 +214,24 @@
         ${semesters.length?semesters.map((sem,index)=>`<details class="grade-settings recordbook-semester"${index===0?' open':''}><summary>Семестр ${sem}</summary><div class="grade-item-list">${rows.filter(r=>r.semester===sem).map(r=>`<div class="list-item grade-item-row"><div><div class="grade-item-title">${safe(r.subject)}</div><p class="item-meta">${safe(r.control||'')}${/^\d{4}-\d{2}-\d{2}$/.test(r.date||'')?' · '+safe(formatDate(r.date)):''}</p></div><span class="grade-item-score">${safe(r.finalResult==='pass'?'Зачтено':gradeFinalLabel(r.finalResult))}</span></div>`).join('')}</div></details>`).join(''):book.status==='ok'?'<p class="page-sub">В зачётке пока нет выставленных результатов.</p>':''}
         ${book.partial?'<p class="page-sub">Показаны последние доступные записи.</p>':''}</section>`;
     }
+    function studyPlanPanel(){
+      const book=polytechGrades?.$recordbook,plan=book?.plan;
+      if(!plan||typeof plan!=='object')return '';
+      const work=plan.work&&typeof plan.work==='object'&&!Array.isArray(plan.work)?plan.work:{};
+      const program=planRows(plan.program),current=currentPlanSemester(book,todayISO());
+      const terms=[...new Set([...Object.keys(work).map(Number).filter(x=>Number.isInteger(x)&&x>=1&&x<=30),...program.flatMap(r=>r.semesters)])].sort((a,b)=>a-b);
+      const rowHtml=(r,yearPlan)=>`<div class="list-item grade-item-row"><div><div class="grade-item-title">${safe(r.subject)}</div><p class="item-meta">${safe(r.control||'Вид аттестации не указан')}${r.group?' · '+safe(r.group):''}</p></div><span class="grade-item-score">${Number.isFinite(r.hours)?gradeNumber(r.hours)+' ч'+(!yearPlan&&r.semesters.length>1?' всего':''):'—'}</span></div>`;
+      const ordered=current?[current,...terms.filter(n=>n!==current)]:terms;
+      return `<details class="card study-plan-card"><summary><span class="card-title">Учебный план</span><span class="page-sub">${current?'Текущий семестр: '+current:'По семестрам'}</span></summary>
+        ${plan.workStatus!=='ok'&&plan.programStatus!=='ok'?'<p class="page-sub">Не удалось обновить учебный план.</p>':''}
+        ${ordered.map(sem=>{
+          const annual=planRows(work[sem]),list=annual.length?annual:program.filter(r=>r.semesters.includes(sem));
+          if(!list.length)return '';
+          return `<details class="grade-settings study-plan-semester"${sem===current?' open':''}><summary>Семестр ${sem}${sem===current?' · Сейчас':''}</summary><div class="grade-item-list">${list.map(r=>rowHtml(r,Boolean(annual.length))).join('')}</div></details>`;
+        }).join('')}
+        ${program.some(r=>!r.semesters.length)?`<details class="grade-settings study-plan-semester"><summary>Без указанного семестра</summary><div class="grade-item-list">${program.filter(r=>!r.semesters.length).map(r=>rowHtml(r,false)).join('')}</div></details>`:''}
+        ${plan.partial?'<p class="page-sub">План отображён частично.</p>':''}</details>`;
+    }
     function gradeOverview(entries,totalRows){
       const stats=gradeSummaryStats(entries);
       const metric=(label,value,extra='')=>`<div class="grade-overview-metric"><span>${label}</span><strong>${value}</strong>${extra?'<small>'+safe(extra)+'</small>':''}</div>`;
@@ -260,7 +278,7 @@
           const max=typeof item.max==='number'&&Number.isFinite(item.max)&&item.max>0?'/'+gradeNumber(item.max):'';
           return `<div class="list-item grade-item-row"><div class="grade-item-title">${safe(item.title)}</div><span class="grade-item-score${item.grade==='Нет оценки'?' empty-score':''}" ${item.grade==='Нет оценки'?'title="Нет оценки"':''}>${measured?safe(gradeNumber(measured.score)+max):safe(item.grade==='Нет оценки'?'-'+max:item.grade)}</span></div>`;
         }).join('')}</div></details>`:'';
-        return `<article class="card grade-analysis-card" data-grade-sort-item="${safe(row.key)}"><div class="grade-analysis-head"><div class="grade-title"><span class="eyebrow">${safe(gradePortalLabels[row.portal]||row.portal)}</span><h2>${safe(row.subject)}</h2><p class="grade-course-meta">Оценка на СДО: <strong>${safe(missing?'-':row.grade)}</strong>${kind!=='unknown'?' · '+gradeKindLabel(kind):''}</p></div><div class="grade-analysis-side"><div class="grade-subject-controls">${gradeEyeButton('course',row.key,'',row.subject)}</div><span class="grade-analysis-value${missing&&!range&&p.points===null?' empty-score':''}">${safe(value)}</span></div></div>
+        return `<article class="card grade-analysis-card" data-grade-sort-item="${safe(row.key)}"><div class="grade-analysis-head"><div class="grade-title"><span class="eyebrow">${safe(gradePortalLabels[row.portal]||row.portal)}</span><h2>${safe(row.subject)}</h2><p class="grade-course-meta">${row.planOnly?'По учебному плану':'Оценка на СДО: <strong>'+safe(missing?'-':row.grade)+'</strong>'}${kind!=='unknown'?' · '+gradeKindLabel(kind):''}${Number.isFinite(row.planHours)?' · '+gradeNumber(row.planHours)+' ч':''}</p></div><div class="grade-analysis-side"><div class="grade-subject-controls">${gradeEyeButton('course',row.key,'',row.subject)}</div><span class="grade-analysis-value${missing&&!range&&p.points===null?' empty-score':''}">${safe(value)}</span></div></div>
           ${label?`<div class="grade-analysis-info"><span class="grade-analysis-badge ${badge}">${safe(label)}</span>${p.points!==null?`<small>${safe(src[p.source]||'')}</small>`:''}</div>`:''}
           ${p.points!==null?`<div class="grade-progress" role="progressbar" aria-label="Накопленные баллы" aria-valuenow="${p.points}" aria-valuemin="0" aria-valuemax="100"><span style="width:${p.points}%"></span>${p.target!==null?`<i style="left:${p.target}%"></i>`:''}</div>`:range?`<div class="grade-progress journal-progress" role="progressbar" aria-label="Баллы по журналу СДО" aria-valuenow="${range.score}" aria-valuemin="${range.min}" aria-valuemax="${range.max}"><span style="width:${(range.score-range.min)/(range.max-range.min)*100}%;background:#c9b9e8"></span></div>`:''}
           ${final?`<div class="grade-forecast"><strong>Итог: ${safe(gradeFinalLabel(final.value))}</strong>${final.source==='recordbook'?'':`<span>${final.source==='manual'?'Внесено вручную':'Результат из СДО'}</span>`}</div>`:gradeLabel(result)?`<div class="grade-forecast"><strong>${estimate?'Предварительный прогноз':'Расчёт по баллам'}: ${safe(gradeLabel(result))}</strong>${estimate?'':'<span>Не итоговая ведомость.</span>'}</div>`:''}
