@@ -141,3 +141,8 @@ test('record book confirms exact current term only',[common+'grades/model.js'],'
 'attachRecordbookResults(rows,book,"2026-12-23").map(r=>gradeFinalResult(r,{finalResult:"4"}))',[{value:"pass",source:"recordbook"},{value:"4",source:"manual"}]);
 test('record book does not guess among duplicate courses or conflicts',[common+'grades/model.js'],'const row={subject:"Тест",assessmentKind:"exam"};const book={rows:[{subject:"Тест",semester:1,assessmentKind:"exam",finalResult:"5",date:"2026-12-23"}]};',
 'attachRecordbookResults([row,row],book,"2026-12-23").map(r=>gradeFinalResult(r))',[null,null]);
+
+test('undated result matches annotated Moodle name using dated current-semester evidence',[common+'grades/model.js'],'const rows=[{subject:"Учебная история Тестов Иван Иванович (1 курс)",assessmentKind:"pass"},{subject:"Учебная история медицины",assessmentKind:"pass"}];const book={rows:[{subject:"Учебная история",semester:1,assessmentKind:"pass",finalResult:"pass",date:""},{subject:"Другой предмет",semester:1,assessmentKind:"exam",finalResult:"5",date:"2026-12-18"}]};',
+'attachRecordbookResults(rows,book,"2026-12-23").map(r=>gradeFinalResult(r))',[{value:"pass",source:"recordbook"},null]);
+test('undated prior or ambiguous semester does not override',[common+'grades/model.js'],'const row={subject:"Учебная история",assessmentKind:"pass"};const r={subject:"Учебная история",semester:1,assessmentKind:"pass",finalResult:"pass",date:""};const t={subject:"Другой",semester:2,assessmentKind:"exam",finalResult:"5",date:"2026-12-18"};',
+'[gradeFinalResult(attachRecordbookResults([row],{rows:[r]},"2026-12-23")[0]),gradeFinalResult(attachRecordbookResults([row],{rows:[r,t]},"2026-12-23")[0])]',[null,null]);

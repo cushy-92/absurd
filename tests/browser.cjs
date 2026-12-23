@@ -61,7 +61,7 @@ const grades = {LMS:[
   {subject:'Тестовый курс без баллов',grade:'Нет итогового балла',courseId:128,enrollmentOnly:true},
   {subject:'Тестовый авто прогноз',grade:'82',courseId:129,assessment:'graded',total:{score:82,min:0,max:100},items:[{title:'Другая работа',grade:'82',score:82,min:0,max:100}]},
   {subject:'Тестовый журнал',grade:'14',courseId:127,total:{score:14,min:0,max:20},items:[{title:'Проверочная 1',grade:'14',score:14,min:0,max:20},{title:'Проверочная 2',grade:'Нет оценки',min:0,max:10}],itemsCount:2},
-  {subject:'Тестовая аттестация (тест)',grade:'65',courseId:126,psro:65,finalResult:'pass'},
+  {subject:'Тестовая аттестация Тестов Иван Иванович (1 курс)',grade:'65',courseId:126,psro:65,finalResult:'pass'},
   {subject:'Тестовый диф зачёт',grade:'82',courseId:130,assessment:'graded',assessmentKind:'diff',finalResult:'4'},
   {subject:'Тестовый курс с формулой',grade:'-',courseId:132,assessment:'graded',weightedRule:{source:'course-rule',terms:[{title:'Первая работа',weight:40,percent:80},{title:'Вторая работа',weight:60,percent:90}]}},
   {subject:'Инженерная графика (тест)',grade:'-',courseId:131,assessment:'graded',assessmentKind:'diff',items:[...Array.from({length:6},(_,i)=>({title:'Практика '+(i+1),grade:i<3?'90':'80',score:i<3?90:80,min:0,max:100})),...['Олимпиада','Посещаемость','Контрольная'].map(title=>({title,grade:'100',score:100,min:0,max:100}))]},
@@ -70,7 +70,7 @@ const grades = {LMS:[
   {subject:'Основы цифровых технологий (тест)',grade:'5',courseId:124,assessment:'pass',components:{test1:80,test2:70,other:50}},
   {subject:'ОЦТ Авто (тест)',grade:'70',courseId:125,assessment:'pass',octFormula:true,repository:'uploaded',mandatory:true,components:{test1:80,test2:70,other:50}},
 ],HUM:[],IBSIB:[],$recordbook:{status:'ok',checkedAt:1,lastSuccessAt:1,rows:[
-  {subject:'Тестовая аттестация (тест)',semester:1,assessmentKind:'pass',control:'Зачёт',finalResult:'pass',date:today},
+  {subject:'Тестовая аттестация',semester:1,assessmentKind:'pass',control:'Зачёт',finalResult:'pass',date:''},
   {subject:'Отдельная дисциплина зачётки',semester:1,assessmentKind:'exam',control:'Экзамен',finalResult:'5',date:today}
 ]}};
 const uid = 'test-offline-account-123456789';
@@ -208,23 +208,20 @@ async function gradeInteractions(page) {
   await go(page,'grades','Мои оценки');
   const record=page.locator('.recordbook-card');
   await record.waitFor();
+  assert.equal(await record.locator('.recordbook-count').count(),0);
   assert.ok(await record.getByText('Отдельная дисциплина зачётки').isVisible());
-  assert.ok(await page.locator('.grade-analysis-card').filter({hasText:'Тестовая аттестация (тест)'}).getByText('Из электронной зачётки').isVisible());
+  assert.ok(await page.locator('.grade-analysis-card').filter({hasText:'Тестовая аттестация Тестов Иван Иванович (1 курс)'}).getByText('Из электронной зачётки').isVisible());
 
   await page.locator('.grade-summary h2').filter({hasText:'Успеваемость'}).waitFor();
   const summary=page.locator('.grade-summary');
   assert.equal(await summary.locator('.grade-overview-metric').filter({hasText:'Экзамены'}).locator('strong').innerText(),'1');
   assert.equal(await summary.locator('.grade-overview-metric').filter({hasText:'Диф. зачёты'}).locator('strong').innerText(),'2');
   assert.equal(await summary.locator('.grade-status-line.done-result strong').innerText(),'2');
-  const fromSchedule=page.locator('.grade-analysis-card').filter({hasText:'Тестовая аттестация (тест)'});
+  const fromSchedule=page.locator('.grade-analysis-card').filter({hasText:'Тестовая аттестация Тестов Иван Иванович (1 курс)'});
   await fromSchedule.getByText('Порог зачёта достигнут',{exact:true}).waitFor();
   const exam=page.locator('.grade-analysis-card').filter({hasText:'Тестовый экзамен'});
   await exam.getByText('До 5: 2,5',{exact:true}).waitFor();
-  await exam.locator('summary').first().click();
-  await exam.locator('input[name="extra"]').fill('3');
-  await exam.locator('form[data-grade-config] button[type="submit"]').click();
-  await exam.getByText('90,5/100',{exact:false}).waitFor();
-  await page.waitForFunction(()=>Object.values(window.__writes.at(-1)?.gradeAnalytics||{}).some(x=>x.extra===3));
+  assert.equal(await page.locator('form[data-grade-config]').count(),0);
   const oct=page.locator('.grade-analysis-card').filter({hasText:'Основы цифровых технологий (тест)'});
   await oct.locator('summary').last().click();
   const form=oct.locator('form[data-grade-oct]');
@@ -262,14 +259,12 @@ async function gradeInteractions(page) {
   const legacy=page.locator('.grade-analysis-card').filter({hasText:'Тестовый предмет'});
   assert.equal(await legacy.getByText('Данные СДО',{exact:true}).count(),0);
   assert.equal(await page.locator('.grade-summary a, .grade-analysis-list a').count(),0);
-  await legacy.getByText('Расчёт оценки',{exact:true}).click();
-  await legacy.locator('.grade-editor-snapshot').waitFor();
+  assert.equal(await legacy.getByText('Расчёт оценки',{exact:true}).count(),0);
   const journal=page.locator('.grade-analysis-card').filter({hasText:'Тестовый журнал'});
   await journal.locator('.grade-analysis-value').getByText('14/20',{exact:true}).waitFor();
   assert.ok(await journal.locator('.grade-analysis-value').evaluate(el=>parseFloat(getComputedStyle(el).fontSize)<=23));
   assert.equal(await journal.getByText('Баллы журнала',{exact:true}).count(),0);
-  await journal.getByText('Расчёт оценки',{exact:true}).click();
-  await journal.locator('.grade-editor-snapshot').waitFor();
+  assert.equal(await journal.getByText('Расчёт оценки',{exact:true}).count(),0);
   assert.equal(await journal.getByRole('progressbar').getAttribute('aria-valuemax'),'20');
   await journal.getByText('Оценки за работы · 2',{exact:true}).click();
   await journal.locator('.grade-item-list').getByText('Проверочная 1',{exact:true}).waitFor();
@@ -287,19 +282,7 @@ async function gradeInteractions(page) {
   const autoForecast=page.locator('.grade-analysis-card').filter({hasText:'Тестовый авто прогноз'});
   await autoForecast.getByText('Предварительный прогноз: Оценка 4',{exact:true}).waitFor();
   assert.equal(await autoForecast.getByText('Если баллы журнала совпадают с итоговой шкалой ПСРО.',{exact:true}).count(),0);
-  await autoForecast.getByText('Расчёт оценки',{exact:true}).click();
-  await autoForecast.locator('select[name="assessment"]').selectOption('pass');
-  await autoForecast.locator('input[name="manualPoints"]').fill('93');
-  await autoForecast.locator('form[data-grade-config] button[type="submit"]').click();
-  await autoForecast.getByText('Расчёт по баллам: Зачёт',{exact:true}).waitFor();
-  assert.ok(!(await autoForecast.locator('.grade-course-meta').innerText()).includes('(вручную)'));
-  await autoForecast.locator('select[name="finalResult"]').selectOption('pass');
-  await autoForecast.locator('form[data-grade-config] button[type="submit"]').click();
-  await autoForecast.getByText('Итог: Зачёт',{exact:true}).waitFor();
-  assert.equal(await summary.locator('.grade-status-line.done-result strong').innerText(),'3');
-  await autoForecast.getByRole('button',{name:'Сбросить',exact:true}).click();
-  await autoForecast.getByText('Предварительный прогноз: Оценка 4',{exact:true}).waitFor();
-  assert.equal(await autoForecast.getByText('Если баллы журнала совпадают с итоговой шкалой ПСРО.',{exact:true}).count(),0);
+  assert.equal(await autoForecast.getByText('Расчёт оценки',{exact:true}).count(),0);
   assert.equal(await page.locator('.grade-management').count(),0);
   const works=journal.locator('.grade-works');
   if(!await works.evaluate(el=>el.open))await works.locator(':scope > summary').click();
@@ -554,7 +537,7 @@ async function offline(browser,origin) {
           await expectText(other.page,'Основы цифровых технологий (тест)');
           assert.equal(await other.page.locator('.grade-graphics,.grade-oct').count(),0);
           assert.equal(await other.page.locator('.grade-weighted').count(),1);
-          assert.equal(await other.page.locator('form[data-grade-config]').count(),grades.LMS.length);
+          assert.equal(await other.page.locator('form[data-grade-config]').count(),0);
           assert.deepEqual(other.errors,[]);
         }finally{await other.context.close()}
       }
