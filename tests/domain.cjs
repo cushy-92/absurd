@@ -114,6 +114,13 @@ for (const edition of ['', 'personal/']) {
     assert.ok(worker.includes(asset));
     assert.ok(fs.existsSync(path.join(root,edition,asset.split('?')[0])));
   }
+  assert.ok(!html.includes('www.gstatic.com/firebasejs/'));
+  for(const lib of ['app','app-check','auth','firestore']){
+    const asset='vendor/firebase-'+lib+'-compat.js?v=13.3.0';
+    assert.ok(html.includes('defer src="./'+asset+'"'));
+    assert.ok(worker.includes(asset));
+    assert.ok(fs.existsSync(path.join(root,edition,asset.split('?')[0])));
+  }
   assert.ok(app.includes(`offline-worker.js?v=${version}`));
   assert.ok(worker.includes('key.startsWith(cachePrefix) && key !== CACHE'));
   for (const filename of ['app.js','auth-client.js','offline-worker.js']) {
