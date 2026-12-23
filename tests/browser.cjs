@@ -296,20 +296,9 @@ async function gradeInteractions(page) {
   assert.equal(await works.locator('.grade-item-row').count(),2);
   await autoForecast.locator('.grade-works > summary').click();
   await autoForecast.locator('.grade-item-list').getByText('Другая работа',{exact:true}).waitFor();
-  // Course controls are on the actual cards, not an external settings panel.
-  await page.locator('details[open]').evaluateAll(els=>els.forEach(el=>el.open=false));
-  const cards=page.locator('.grade-analysis-card');
-  const firstCourse=cards.first(),secondCourse=cards.nth(1);
-  const firstTitle=await firstCourse.locator('h2').innerText();
-  const handle=firstCourse.locator('.grade-subject-controls [data-grade-drag]');
-  await handle.scrollIntoViewIfNeeded();
-  const courseGrip=await handle.boundingBox(),courseDest=await secondCourse.boundingBox();
-  await page.mouse.move(courseGrip.x+courseGrip.width/2,courseGrip.y+courseGrip.height/2);
-  await page.mouse.down();
-  await page.mouse.move(courseDest.x+courseDest.width/2,courseDest.y+courseDest.height*.75,{steps:12});
-  await page.mouse.up();
-  assert.notEqual(await cards.first().locator('h2').innerText(),firstTitle);
-  await page.waitForFunction(()=>window.__writes.at(-1)?.gradeLayout?.order?.length>0);
+  // The order is retained, but dragging controls are no longer exposed.
+  assert.equal(await page.locator('.grade-subject-controls [data-grade-drag]').count(),0);
+  assert.equal(await page.locator('.grade-subject-controls [data-grade-eye]').count(),grades.LMS.length);
   await noGrade.locator('.grade-subject-controls [data-grade-eye="hide"]').click();
   assert.equal(await noGrade.count(),0);
   assert.equal(await page.locator('.grades-table').getByText('Тестовый курс без баллов',{exact:true}).count(),0);
