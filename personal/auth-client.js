@@ -172,6 +172,27 @@ const firebaseConfig = {
     } catch {
       console.warn('App Check initialization unavailable.');
     }
+    let firestoreLoad;
+    function loadFirestore() {
+      if (typeof firebase.firestore === 'function') return Promise.resolve();
+      if (firestoreLoad) return firestoreLoad;
+      firestoreLoad = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = './vendor/firebase-firestore-compat.js?v=13.3.0';
+        script.async = true;
+        const timer = setTimeout(() => finish(new Error('Не загрузился модуль данных. Обнови страницу.')), 15000);
+        function finish(error) {
+          clearTimeout(timer);
+          script.onload = script.onerror = null;
+          if (error) { script.remove(); reject(error); }
+          else resolve();
+        }
+        script.onload = () => finish(typeof firebase.firestore === 'function' ? null : new Error('Не загрузился модуль данных. Обнови страницу.'));
+        script.onerror = () => finish(new Error('Не загрузился модуль данных. Обнови страницу.'));
+        document.head.appendChild(script);
+      }).catch(error => { firestoreLoad = null; throw error; });
+      return firestoreLoad;
+    }
     const auth = firebase.auth();
     auth.languageCode = 'ru';
     const persistSignIn = () => auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
@@ -513,16 +534,22 @@ ffs+Jl1W616eyMuQQ3+qfvLYYtanP1HJIveGIdX0fteVAgMBAAE=
           if (prior?.uid && prior.uid !== user.uid) clearOfflineCopy(prior.uid);
           activeUid = user.uid;
           cacheWrite(offlineIdentity, { uid: user.uid, email: user.email || '' });
+          window.absurdAuthRestoring = true;
+          await loadFirestore();
+          if (auth.currentUser?.uid !== user.uid || !auth.currentUser?.emailVerified) return;
           document.getElementById('accountLabel').textContent = user.email || 'Мой аккаунт';
           document.getElementById('accountEmail').textContent = user.email || '';
           screen.hidden = true;
           announceAuthState(true);
           window.dispatchEvent(new Event('absurd:auth-ready'));
-        } catch {
+        } catch (error) {
+          if (auth.currentUser?.uid !== user.uid || !auth.currentUser?.emailVerified) return;
           screen.hidden = false;
           announceAuthState(false);
           showAuthPanel();
-          say('Не удалось проверить аккаунт. Попробуй войти ещё раз.', true);
+          say(error.message || 'Не удалось загрузить данные аккаунта. Обнови страницу.', true);
+        } finally {
+          window.absurdAuthRestoring = false;
         }
       } else {
         const prior = cacheRead(offlineIdentity);

@@ -172,6 +172,27 @@ const firebaseConfig = {
     } catch {
       console.warn('App Check initialization unavailable.');
     }
+    let firestoreLoad;
+    function loadFirestore() {
+      if (typeof firebase.firestore === 'function') return Promise.resolve();
+      if (firestoreLoad) return firestoreLoad;
+      firestoreLoad = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = './vendor/firebase-firestore-compat.js?v=13.3.0';
+        script.async = true;
+        const timer = setTimeout(() => finish(new Error('Не загрузился модуль данных. Обнови страницу.')), 15000);
+        function finish(error) {
+          clearTimeout(timer);
+          script.onload = script.onerror = null;
+          if (error) { script.remove(); reject(error); }
+          else resolve();
+        }
+        script.onload = () => finish(typeof firebase.firestore === 'function' ? null : new Error('Не загрузился модуль данных. Обнови страницу.'));
+        script.onerror = () => finish(new Error('Не загрузился модуль данных. Обнови страницу.'));
+        document.head.appendChild(script);
+      }).catch(error => { firestoreLoad = null; throw error; });
+      return firestoreLoad;
+    }
     const auth = firebase.auth();
     auth.languageCode = 'ru';
     const persistSignIn = () => auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
