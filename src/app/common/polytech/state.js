@@ -1,6 +1,7 @@
     let polytechRows=[];
     let polytechGrades=null;
     let ruzLessons=[];
+    let polytechGroup="";
     let polytechBotUid='';
     let polytechLinkKnown=false;
     let polytechLoading=true;

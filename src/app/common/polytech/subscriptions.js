@@ -17,10 +17,12 @@
         polytechRows=[];
         polytechGrades=null;
         ruzLessons=[];
+        polytechGroup="";
         polytechStatus=botUid?'Ожидаем первую успешную проверку.':'';
         renderPolytech();
         if(!botUid)return;
-        stopPolytechDeadlines=window.absurdPolytech.watchSnapshot(botUid,(rows,lessons,gradesByPortal,hasSnapshot,savedAt)=>{
+        stopPolytechDeadlines=window.absurdPolytech.watchSnapshot(botUid,(rows,lessons,gradesByPortal,hasSnapshot,savedAt,group)=>{
+          polytechGroup=hasSnapshot&&typeof group==="string"?group:"";
           polytexSavedAt=savedAt||0;
           updateOfflineNotice();
           polytechLoading=false;

@@ -93,7 +93,7 @@
     const weeks = Object.values(schedule?.weeks || {});
     const grades = rows.find(row => row?.key === '$sdo-grades')?.portals ?? null;
     const deadlines = rows.filter(row => row?.key !== '$ruz-schedule' && row?.key !== '$sdo-grades');
-    return [deadlines, weeks.flatMap(week => Array.isArray(week) ? week : []), grades];
+    return [deadlines, weeks.flatMap(week => Array.isArray(week) ? week : []), grades, typeof schedule?.groupName === "string" ? schedule.groupName : ""];
   };
   const centralUid = '9vWAFebDZmQIlMxnR3jcgVRytaU2';
   if (!navigator.onLine || document.documentElement.hasAttribute('data-offline-shell')) {
@@ -115,7 +115,10 @@
         watchSnapshot(botUid, onChange, onError) {
           const copy = cacheRead('absurd-polytech-data:' + account.uid);
           try {
-            if (copy?.botUid === botUid) onChange(...decodePolytex(copy.snapshot), true, copy.savedAt);
+            if (copy?.botUid === botUid) {
+              const [deadlines, lessons, grades, group] = decodePolytex(copy.snapshot);
+              onChange(deadlines, lessons, grades, true, copy.savedAt, group);
+            }
             else onChange([], [], null, false);
           } catch { onError(); }
           return () => {};

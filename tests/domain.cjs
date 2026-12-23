@@ -110,7 +110,7 @@ for (const edition of ['', 'personal/']) {
   const app=read(edition+'app.js');
   assert.ok(html.includes(`./app.css?v=${version}`));
   assert.ok(html.includes(`./app.js?v=${version}`));
-  for(const asset of [`app.css?v=${version}`,`app.js?v=${version}`,'auth-client.js?v=session-restore-2']) {
+  for(const asset of [`app.css?v=${version}`,`app.js?v=${version}`,'auth-client.js?v=session-restore-3']) {
     assert.ok(worker.includes(asset));
     assert.ok(fs.existsSync(path.join(root,edition,asset.split('?')[0])));
   }
@@ -121,3 +121,8 @@ for (const edition of ['', 'personal/']) {
   }
   console.log('PASS generated asset and worker consistency:',edition||'root');
 }
+
+test('special calculators require the main linked group',[common+'grades/model.js'],'',
+'[specialGradeCalculatorsForGroup("4731204/60002"),specialGradeCalculatorsForGroup("test-second-group"),specialGradeCalculatorsForGroup(""),specialGradeCalculatorsForGroup(null)]',[true,false,false,false]);
+test('graphics fallback forecast excluded without main scope',[common+'grades/model.js'],'const row={subject:"Инженерная графика",assessment:"graded"};',
+'(()=>{const rules={graphics:{overrides:Object.fromEntries(graphicsFields.map(([k])=>[k,90]))}};return [graphicsForecast(row,rules),graphicsForecast({...row,specialCalculators:true},rules)?.current]})()',[null,4]);

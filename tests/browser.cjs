@@ -68,7 +68,7 @@ const grades = {LMS:[
 const uid = 'test-offline-account-123456789';
 const botUid = 'test-bot-id';
 
-const mockAuth = `(() => {
+const mockAuthFor = (group="4731204/60002") => `(() => {
   const data = ${JSON.stringify(fixture)};
   const cached = () => ({ exists:true, state:JSON.parse(localStorage.getItem("mock-cloud-state")||JSON.stringify(data)), savedAt:1 });
   window.__writes = [];
@@ -83,7 +83,7 @@ const mockAuth = `(() => {
     centralUid: ${JSON.stringify(botUid)},
     ownerUid: () => ${JSON.stringify(uid)},
     watchLinks: fn => {fn(${JSON.stringify(botUid)});return ()=>{};},
-    watchSnapshot: (_, fn) => {fn(${JSON.stringify(rows)}, ${JSON.stringify(lessons)}, ${JSON.stringify(grades)}, true, 1);return ()=>{};},
+    watchSnapshot: (_, fn) => {fn(${JSON.stringify(rows)}, ${JSON.stringify(lessons)}, ${JSON.stringify(grades)}, true, 1, ${JSON.stringify(group)});return ()=>{};},
   };
   document.querySelector('.app').inert = false;
   document.querySelector('#mobileNav').inert = false;
@@ -102,7 +102,7 @@ async function go(page, view, title) {
     if (!n) await page.locator('#content h1').filter({hasText:title}).waitFor({state:'visible'});
   });
 }
-async function setup(browser, origin, prefix, edition, mobile) {
+async function setup(browser, origin, prefix, edition, mobile, group="4731204/60002") {
   const context = await browser.newContext({
     viewport: mobile ? {width:390,height:844} : {width:1280,height:900},
     timezoneId:'UTC', serviceWorkers:'block', reducedMotion:'reduce',
@@ -111,7 +111,7 @@ async function setup(browser, origin, prefix, edition, mobile) {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await context.route('https://**/*', r => r.fulfill({status:200,contentType:'application/javascript',body:''}));
-  await context.route('**/auth-client.js?*', r => r.fulfill({status:200,contentType:'application/javascript',body:mockAuth}));
+  await context.route('**/auth-client.js?*', r => r.fulfill({status:200,contentType:'application/javascript',body:mockAuthFor(group)}));
   await page.goto(origin + prefix + edition + '#home');
   await page.locator('#cloudLoading').waitFor({state:'detached'});
   assert.ok(await page.evaluate(async()=>{const fonts=await document.fonts.load('600 16px "Golos Text Variable"','Баллы 3/3');return fonts.length>0&&fonts.every(f=>f.status==='loaded')}));
@@ -364,7 +364,7 @@ async function offline(browser,origin) {
       write('absurd-cloud-cache:'+uid+':time',1);
       write('absurd-polytech-link:'+uid,botUid);
       write('absurd-polytech-data:'+uid,{botUid,savedAt:1,snapshot:JSON.stringify([
-        ...rows,{key:'$ruz-schedule',kind:'ruz-schedule',weeks:{test:lessons}},
+        ...rows,{key:'$ruz-schedule',kind:'ruz-schedule',groupName:'4731204/60002',weeks:{test:lessons}},
         {key:'$sdo-grades',portals:grades}
       ])});
     },{uid,fixture,botUid,rows,lessons,grades});
@@ -376,7 +376,7 @@ async function offline(browser,origin) {
       const paths=await page.evaluate(async key=>{
         const cache=await caches.open(key);return (await cache.keys()).map(req=>req.url);
       },'absurd-shell:'+scope+':v'+version);
-      for(const asset of ['', 'app.css?v='+version, 'app.js?v='+version, 'auth-client.js?v=session-restore-2','fonts/golos-text-cyrillic-wght-normal.woff2','fonts/golos-text-latin-wght-normal.woff2','fonts/manrope-cyrillic-wght-normal.woff2','fonts/manrope-latin-wght-normal.woff2'])
+      for(const asset of ['', 'app.css?v='+version, 'app.js?v='+version, 'auth-client.js?v=session-restore-3','fonts/golos-text-cyrillic-wght-normal.woff2','fonts/golos-text-latin-wght-normal.woff2','fonts/manrope-cyrillic-wght-normal.woff2','fonts/manrope-latin-wght-normal.woff2'])
         assert.ok(paths.includes(scope+asset),scope+asset);
     }
     // Keep the two installed scopes open, then disconnect the origin itself.
@@ -393,6 +393,8 @@ async function offline(browser,origin) {
   assert.ok(await page.evaluate(async()=>{const fonts=await document.fonts.load('700 18px "Manrope Variable"','Баллы 3/3');return fonts.length>0&&fonts.every(f=>f.status==='loaded')}));
       await go(page,'grades','Мои оценки');
       await expectText(page,'Тестовый предмет');
+      assert.equal(await page.locator('.grade-graphics').count(),1);
+      assert.equal(await page.locator('.grade-oct').count(),2);
       await go(page,'schedule','Календарь');
       await expectText(page,'Тестовая пара Политеха');
       assert.ok(await page.locator('#offlineNotice').isVisible());
@@ -445,6 +447,21 @@ async function offline(browser,origin) {
           console.log(edition||'root',mobile?'mobile':'desktop','all eight screens and CRUD passed');
         } finally {await current.context.close();}
       }
+    }
+    for(const edition of ['', 'personal/']){
+      for(const group of ['test-second-group','']){
+        const other=await setup(browser,origin,'/absurd/',edition,false,group);
+        try{
+          await go(other.page,'grades','Мои оценки');
+          await expectText(other.page,'Инженерная графика (тест)');
+          await expectText(other.page,'Основы цифровых технологий (тест)');
+          assert.equal(await other.page.locator('.grade-graphics,.grade-oct').count(),0);
+          assert.equal(await other.page.locator('.grade-weighted').count(),1);
+          assert.equal(await other.page.locator('form[data-grade-config]').count(),grades.LMS.length);
+          assert.deepEqual(other.errors,[]);
+        }finally{await other.context.close()}
+      }
+      console.log('special calculator isolation:',edition||'root','other and unknown linked groups');
     }
     await offline(browser,origin);
   } finally {

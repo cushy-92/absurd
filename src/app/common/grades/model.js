@@ -104,6 +104,11 @@
         current:points===null||assessment==='unknown'?null:assessment==='pass'?(points>=gradeScale.pass?'Зачтено':'Ниже порога'):gradeByPoints(points),
         projected, projectedGrade:projected===null||assessment==='unknown'?null:assessment==='pass'?(projected>=gradeScale.pass?'Зачтено':'Ниже порога'):gradeByPoints(projected)};
     }
+    // These two hand-built formulas are for the curriculum of the main linked group.
+    // The group is supplied by this account’s own authenticated Polytech snapshot.
+    function specialGradeCalculatorsForGroup(group){
+      return typeof group==="string"&&group.trim()==="4731204/60002";
+    }
     function isDigitalTechnologyCourse(subject){
       return typeof subject==='string'&&(/(?:^|[^а-яё])основы\s+цифровых\s+технологий(?:$|[^а-яё])/i.test(subject)||/^ОЦТ(?:$|[^а-яё])/i.test(subject.trim()));
     }
@@ -135,7 +140,7 @@
       return Math.round(points*100)/100;
     }
     function graphicsForecast(row,settings={}){
-      if(!isEngineeringGraphicsCourse(row?.subject)||settings.graphics?.enabled===false)return null;
+      if(row?.specialCalculators!==true||!isEngineeringGraphicsCourse(row?.subject)||settings.graphics?.enabled===false)return null;
       const points=graphicsWeightedProjection(graphicsInput(row,settings).values);
       if(points===null)return null;
       const kind=gradeAssessmentKind(row,settings);
