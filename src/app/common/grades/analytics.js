@@ -11,7 +11,7 @@
           const assessment=fromSdo?row.assessment:scheduledForm;
           const knownKind=assessment==='pass'?'pass':assessment==='graded'?
             (['exam','diff'].includes(row.assessmentKind)?row.assessmentKind:scheduledForm==='graded'?scheduled:'graded'):null;
-          return {...row,assessment,assessmentKind:knownKind,assessmentSource:fromSdo?'sdo':scheduled?'schedule':null,portal:code,key:JSON.stringify([code,Number.isSafeInteger(row.courseId)&&row.courseId>0?row.courseId:row.subject])};
+          return {...row,specialCalculators:specialGradeCalculatorsForGroup(polytechGroup),assessment,assessmentKind:knownKind,assessmentSource:fromSdo?'sdo':scheduled?'schedule':null,portal:code,key:JSON.stringify([code,Number.isSafeInteger(row.courseId)&&row.courseId>0?row.courseId:row.subject])};
         }):[])
         .sort((a,b)=>a.subject.localeCompare(b.subject,'ru'));
     }
@@ -125,7 +125,7 @@
       return `<label class="field">${safe(title)}${fromSdo?' · СДО':''}<input name="${name}" type="number" min="0" max="100" step="any" value="${number??''}" placeholder="${safe(placeholder)}" ${fromSdo?'readonly':''}></label>`;
     }
     function digitalCourseCalculator(row,config){
-      if(!isDigitalTechnologyCourse(row.subject))return '';
+      if(!row.specialCalculators||!isDigitalTechnologyCourse(row.subject))return '';
       const oct=config.oct&&typeof config.oct==='object'?config.oct:{};
       const components=row.components&&typeof row.components==='object'?row.components:{};
       const enabled=oct.enabled===true||(oct.enabled!==false&&row.octFormula===true);
@@ -175,7 +175,7 @@
       if(replacement)replacement.closest('details').open=true;
     });
     function graphicsCalculator(row,config){
-      if(!isEngineeringGraphicsCourse(row.subject))return '';
+      if(!row.specialCalculators||!isEngineeringGraphicsCourse(row.subject))return '';
       const {auto,values}=graphicsInput(row,config);
       const enabled=config.graphics?.enabled!==false;
       const result=enabled?graphicsWeightedProjection(values):null;
@@ -193,7 +193,7 @@
       const button=event.target.closest('[data-grade-graphics-reset]');
       if(!button||button.disabled||!cloudReady||offlineMode())return;
       const key=button.dataset.gradeGraphicsReset;
-      if(!gradeRows().some(row=>row.key===key))return;
+      if(!gradeRows().some(row=>row.key===key&&row.specialCalculators&&isEngineeringGraphicsCourse(row.subject)))return;
       data.gradeAnalytics={...data.gradeAnalytics,[key]:{...gradeConfig(key),graphics:{enabled:true,overrides:{}}}};
       save();
       const replacement=[...document.querySelectorAll('form[data-grade-graphics]')].find(el=>el.dataset.gradeGraphics===key);
@@ -292,6 +292,8 @@
       event.preventDefault();
       const row=gradeRows().find(row=>row.key===key);
       if(!cloudReady||offlineMode()||!row)return;
+      if(form.dataset.gradeGraphics!==undefined&&(!row.specialCalculators||!isEngineeringGraphicsCourse(row.subject)))return;
+      if(form.dataset.gradeOct!==undefined&&(!row.specialCalculators||!isDigitalTechnologyCourse(row.subject)))return;
       const values=new FormData(form),previous=gradeConfig(key);
       if(form.dataset.gradeWeighted!==undefined){
         const model=courseWeightTerms(row);if(!model)return;

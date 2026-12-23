@@ -4,7 +4,7 @@ const CACHE = cachePrefix + '@VERSION@';
 const SHELL_MARKER = '<meta name="absurd-shell-version" content="@VERSION@" />';
 const shell = new URL('./', root).href;
 const assets = new Set([
-  new URL('auth-client.js?v=session-restore-2', root).href,
+  new URL('auth-client.js?v=session-restore-3', root).href,
   new URL('app.css?v=@VERSION@', root).href,
   new URL('app.js?v=@VERSION@', root).href,
   new URL('fonts/manrope-cyrillic-ext-wght-normal.woff2', root).href,

@@ -1,12 +1,12 @@
 const root = self.registration.scope;
 const cachePrefix = 'absurd-shell:' + root + ':v';
-const CACHE = cachePrefix + '43';
-const SHELL_MARKER = '<meta name="absurd-shell-version" content="43" />';
+const CACHE = cachePrefix + '44';
+const SHELL_MARKER = '<meta name="absurd-shell-version" content="44" />';
 const shell = new URL('./', root).href;
 const assets = new Set([
-  new URL('auth-client.js?v=session-restore-2', root).href,
-  new URL('app.css?v=43', root).href,
-  new URL('app.js?v=43', root).href,
+  new URL('auth-client.js?v=session-restore-3', root).href,
+  new URL('app.css?v=44', root).href,
+  new URL('app.js?v=44', root).href,
   new URL('fonts/manrope-cyrillic-ext-wght-normal.woff2', root).href,
   new URL('fonts/manrope-cyrillic-wght-normal.woff2', root).href,
   new URL('fonts/manrope-greek-wght-normal.woff2', root).href,
@@ -30,7 +30,7 @@ self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
     await Promise.all([shell, ...assets].map(async url => {
-      const response = await fetch(url === shell ? shell + '?shell=43' : url, {
+      const response = await fetch(url === shell ? shell + '?shell=44' : url, {
         mode: 'same-origin',
         cache: 'reload',
       });

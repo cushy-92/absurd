@@ -81,9 +81,9 @@
           }
           if (typeof value.snapshot === 'string' && value.snapshot === lastSnapshot) return;
           try {
-            const decoded = decodePolytex(value.snapshot);
+            const [deadlines, lessons, grades, group] = decodePolytex(value.snapshot);
             lastSnapshot = value.snapshot;
-            onChange(...decoded, true, savedAt);
+            onChange(deadlines, lessons, grades, true, savedAt, group);
           } catch { onError(); }
         };
         const cached = cacheRead(key);
