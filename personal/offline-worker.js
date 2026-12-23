@@ -1,17 +1,17 @@
 const root = self.registration.scope;
 const cachePrefix = 'absurd-shell:' + root + ':v';
-const CACHE = cachePrefix + '48';
-const SHELL_MARKER = '<meta name="absurd-shell-version" content="48" />';
+const CACHE = cachePrefix + '52';
+const SHELL_MARKER = '<meta name="absurd-shell-version" content="52" />';
 const shell = new URL('./', root).href;
 const firestoreAsset = new URL("vendor/firebase-firestore-compat.js?v=13.3.0", root).href;
 const assets = new Set([
-  new URL('auth-client.js?v=session-restore-5', root).href,
+  new URL('auth-client.js?v=session-restore-6', root).href,
   new URL('vendor/firebase-app-compat.js?v=13.3.0', root).href,
   new URL('vendor/firebase-app-check-compat.js?v=13.3.0', root).href,
   new URL('vendor/firebase-auth-compat.js?v=13.3.0', root).href,
   firestoreAsset,
-  new URL('app.css?v=48', root).href,
-  new URL('app.js?v=48', root).href,
+  new URL('app.css?v=52', root).href,
+  new URL('app.js?v=52', root).href,
   new URL('fonts/manrope-cyrillic-ext-wght-normal.woff2', root).href,
   new URL('fonts/manrope-cyrillic-wght-normal.woff2', root).href,
   new URL('fonts/manrope-greek-wght-normal.woff2', root).href,
@@ -35,7 +35,7 @@ self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
     await Promise.all([shell, ...[...assets].filter(url=>url!==firestoreAsset)].map(async url => {
-      const response = await fetch(url === shell ? shell + '?shell=48' : url, {
+      const response = await fetch(url === shell ? shell + '?shell=52' : url, {
         mode: 'same-origin',
         cache: url.includes('/vendor/firebase-') ? 'force-cache' : 'reload',
       });
@@ -154,7 +154,7 @@ self.addEventListener('fetch', event => {
     // An explicit newer-version link must still check the origin. For ordinary
     // repeat visits, do not let a slow static server hold up the authenticated app.
     const requestedVersion = url.searchParams.get('v');
-    const cached = navigation && (!requestedVersion || requestedVersion === '48')
+    const cached = navigation && (!requestedVersion || requestedVersion === '52')
       ? await cache.match(shell) : null;
     if (!cached) return network();
     const pending = network();

@@ -20,5 +20,5 @@
       return `<div class="entry-head"><div><h1>Мои оценки</h1><p class="page-sub">Текущие баллы, правила и сценарии итоговой оценки.</p></div>
         <a class="button ghost small" href="#deadlines" data-go="deadlines">К дедлайнам</a></div>
         ${partial?'<p class="page-sub" role="status">Данные пока получены не со всех порталов СДО.</p>':''}
-        ${recordbookPanel()}${gradeAnalytics(allRows)}${body?`<section class="card grades-card">${body}</section>`:''}`;
+        ${recordbookPanel()}${studyPlanPanel()}${gradeAnalytics(allRows)}${body?`<section class="card grades-card">${body}</section>`:''}`;
     }

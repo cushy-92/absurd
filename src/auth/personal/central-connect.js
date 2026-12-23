@@ -1,4 +1,4 @@
-      async connectCentral({ username, password, groupName }) {
+      async connectCentral({ username, password, groupName, portalConsent }) {
         const user = auth.currentUser;
         if (!user?.emailVerified) throw new Error('Подтверди почту в Absurd.');
         username = String(username || '').trim();
@@ -10,7 +10,7 @@
         if (!/^[\p{L}\p{N}][\p{L}\p{N}/ ._-]{0,79}$/u.test(groupName)) {
           throw new Error('Проверь номер группы.');
         }
-        const encrypted = await encryptPolytechCredentials(username, password);
+        const encrypted = await encryptPolytechCredentials(username, password, portalConsent===true);
         if (auth.currentUser !== user) throw new Error('Аккаунт изменился. Подключи СПбПУ ещё раз.');
         const batch = firebase.firestore().batch();
         batch.set(polytechRef('polytechConnections'), { ...encrypted, groupName, active: true });

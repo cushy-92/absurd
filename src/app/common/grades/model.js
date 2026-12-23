@@ -37,6 +37,7 @@
     function gradeAssessmentKind(row,settings={}){
       const valid=['pass','exam','diff','graded'];
       if(['pass','exam','diff'].includes(row?.recordbookKind))return row.recordbookKind;
+      if(['pass','exam','diff'].includes(row?.planKind))return row.planKind;
       if(valid.includes(settings.assessment)){
         if(settings.assessment==='graded'&&['exam','diff'].includes(row?.assessmentKind))return row.assessmentKind;
         return settings.assessment;
@@ -55,33 +56,73 @@
       if(!book||!Array.isArray(book.rows))return [];
       return book.rows.filter(r=>typeof r?.subject==='string'&&r.subject.trim()&&r.subject.length<=240&&Number.isInteger(r.semester)&&r.semester>=1&&r.semester<=30&&gradeFinalValues.includes(r.finalResult)&&['pass','exam','diff','unknown'].includes(r.assessmentKind));
     }
-    function attachRecordbookResults(rows,book,today){
-      const clean=s=>typeof s==='string'?s.normalize('NFKC').trim().replace(/\s+/g,' '):'';
-      const norm=s=>clean(s).toLowerCase().replace(/ё/g,'е').replace(/\s*:\s*/g,' ');
-      if(!/^\d{4}-\d{2}-\d{2}$/.test(today))return rows;
+    const cleanGradeName=s=>typeof s==='string'?s.normalize('NFKC').trim().replace(/\s+/g,' '):'';
+    const normGradeName=s=>cleanGradeName(s).toLowerCase().replace(/ё/g,'е').replace(/\s*:\s*/g,' ');
+    function gradeSubjectMatches(row,record){
+      const source=cleanGradeName(row.subject),official=cleanGradeName(record.subject);
+      if(!source||!official)return false;
+      if(normGradeName(source)===normGradeName(official))return true;
+      const bare=source.replace(/\s*\(\d{1,2}\s*курс\)\s*$/i,'');
+      if(normGradeName(bare)===normGradeName(official))return true;
+      const teacher=bare.match(/\s+[А-ЯЁ][а-яё-]+\s+[А-ЯЁ][а-яё-]+\s+[А-ЯЁ][а-яё-]+(?:ович|евич|овна|евна)$/u);
+      return Boolean(teacher&&normGradeName(bare.slice(0,teacher.index))===normGradeName(official));
+    }
+    function datedRecordbookRows(book,today){
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(today))return [];
       const [y,m]=today.split('-').map(Number);
       const start=m>=9?y+'-09-01':m<=2?(y-1)+'-09-01':y+'-03-01';
       const end=m>=9?(y+1)+'-03-01':m<=2?y+'-03-01':y+'-09-01';
-      const all=recordbookRows(book);
-      const dated=all.filter(r=>typeof r.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(r.date)&&r.date>=start&&r.date<end);
-      const datedSemesters=new Set(dated.map(r=>r.semester));
-      // A blank date is not a forecast. An independently dated record must identify
-      // the same current semester before an undated result can update a course.
-      const current=datedSemesters.size===1?[...dated,...all.filter(r=>!r.date&&datedSemesters.has(r.semester))]:dated;
-      function sameSubject(row,record){
-        const source=clean(row.subject),official=clean(record.subject);
-        if(!source||!official)return false;
-        if(norm(source)===norm(official))return true;
-        // Moodle often adds a lecturer's full name and '(1 курс)'. Do not
-        // accept arbitrary prefix matches or another academic discipline.
-        const bare=source.replace(/\s*\(\d{1,2}\s*курс\)\s*$/i,'');
-        if(norm(bare)===norm(official))return true;
-        const teacher=bare.match(/\s+[А-ЯЁ][а-яё-]+\s+[А-ЯЁ][а-яё-]+\s+[А-ЯЁ][а-яё-]+(?:ович|евич|овна|евна)$/u);
-        return Boolean(teacher&&norm(bare.slice(0,teacher.index))===norm(official));
+      return recordbookRows(book).filter(r=>typeof r.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(r.date)&&r.date>=start&&r.date<end);
+    }
+    function planRows(raw){
+      return Array.isArray(raw)?raw.filter(r=>typeof r?.subject==='string'&&r.subject.trim()&&r.subject.length<=240&&Array.isArray(r.semesters)&&r.semesters.every(v=>Number.isInteger(v)&&v>=1&&v<=30)&&['pass','exam','diff','unknown'].includes(r.assessmentKind)):[];
+    }
+    function currentPlanSemester(book,today){
+      const work=book?.plan?.work;
+      if(!work||typeof work!=='object'||Array.isArray(work)||!/^\d{4}-\d{2}-\d{2}$/.test(today))return null;
+      const sems=Object.keys(work).map(Number).filter(s=>Number.isInteger(s)&&s>=1&&s<=30&&planRows(work[s]).length).sort((a,b)=>a-b);
+      const dated=new Set(datedRecordbookRows(book,today).map(r=>r.semester));
+      if(dated.size===1&&sems.includes([...dated][0]))return [...dated][0];
+      if(dated.size>0)return null;
+      // Current-year work plan is segmented by semester. Fall is odd, spring even.
+      const month=Number(today.slice(5,7)),parity=month>=9||month<=2?1:0;
+      const candidates=sems.filter(s=>s%2===parity);
+      return candidates.length===1&&sems.length<=2?candidates[0]:null;
+    }
+    function attachStudyPlan(rows,book,today){
+      const sem=currentPlanSemester(book,today);
+      if(sem===null)return rows;
+      const official=planRows(book.plan.work[sem]);
+      const names=recordbookRows(book).filter(r=>r.semester===sem);
+      const hasSelection=r=>!r.group||rows.some(row=>gradeSubjectMatches(row,r))||names.some(row=>gradeSubjectMatches(row,r));
+      const eligible=official.filter(hasSelection);
+      const unique=eligible.filter((r,i)=>eligible.findIndex(x=>normGradeName(x.subject)===normGradeName(r.subject)&&x.assessmentKind===r.assessmentKind)===i);
+      const result=rows.map(row=>{
+        const matches=unique.filter(r=>gradeSubjectMatches(row,r));
+        if(matches.length!==1||rows.filter(other=>gradeSubjectMatches(other,matches[0])).length!==1)return row;
+        const p=matches[0],k=p.assessmentKind;
+        return {...row,planHours:p.hours,planSemester:sem,
+           ...(['pass','exam','diff'].includes(k)?{planKind:k,assessmentKind:k,assessment:k==='pass'?'pass':'graded'}:{})};
+      });
+      for(const p of unique){
+        if(rows.some(row=>gradeSubjectMatches(row,p)))continue;
+        // When different controls share a subject, keep distinct rows rather than guessing.
+        const k=p.assessmentKind;
+        result.push({subject:p.subject,grade:'-',portal:'PLAN',key:JSON.stringify(['PLAN',sem,normGradeName(p.subject),k]),
+          planOnly:true,planHours:p.hours,planSemester:sem,planKind:k,assessmentKind:k,
+          assessment:k==='pass'?'pass':['exam','diff'].includes(k)?'graded':null});
       }
+      return result;
+    }
+    function attachRecordbookResults(rows,book,today){
+      const all=recordbookRows(book),dated=datedRecordbookRows(book,today);
+      const datedSemesters=new Set(dated.map(r=>r.semester));
+      const sem=currentPlanSemester(book,today);
+      // A date or a uniquely identified current work-plan semester is required for undated records.
+      const current=sem!==null?[...dated,...all.filter(r=>!r.date&&r.semester===sem)]:datedSemesters.size===1?[...dated,...all.filter(r=>!r.date&&datedSemesters.has(r.semester))]:dated;
       const compatible=(row,r)=>r.assessmentKind!=='unknown'&&
-        (!row.assessmentKind||row.assessmentKind===r.assessmentKind||row.assessmentKind==='graded'&&['exam','diff'].includes(r.assessmentKind));
-      const match=(row,r)=>sameSubject(row,r)&&compatible(row,r);
+        (!row.assessmentKind||row.assessmentKind==='unknown'||row.assessmentKind===r.assessmentKind||row.assessmentKind==='graded'&&['exam','diff'].includes(r.assessmentKind));
+      const match=(row,r)=>gradeSubjectMatches(row,r)&&compatible(row,r);
       return rows.map(row=>{
         const matches=current.filter(r=>match(row,r)&&rows.filter(other=>match(other,r)).length===1);
         if(!matches.length||new Set(matches.map(r=>r.semester+':'+r.assessmentKind)).size!==1)return row;

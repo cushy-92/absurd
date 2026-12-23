@@ -110,7 +110,7 @@ for (const edition of ['', 'personal/']) {
   const app=read(edition+'app.js');
   assert.ok(html.includes(`./app.css?v=${version}`));
   assert.ok(html.includes(`./app.js?v=${version}`));
-  for(const asset of [`app.css?v=${version}`,`app.js?v=${version}`,'auth-client.js?v=session-restore-5']) {
+  for(const asset of [`app.css?v=${version}`,`app.js?v=${version}`,'auth-client.js?v=session-restore-6']) {
     assert.ok(worker.includes(asset));
     assert.ok(fs.existsSync(path.join(root,edition,asset.split('?')[0])));
   }
@@ -159,3 +159,6 @@ for(const edition of ['', 'personal/']){
   assert.ok(worker.includes("event.notification.data?.target==='grades'?'./#grades':'./#deadlines'"));
   console.log('PASS push notifications route to the right section:',edition||'root');
 }
+
+test('work plan adds mandatory current subjects, not unchecked electives',[common+'grades/model.js'],'const rows=[{subject:"Course A",assessmentKind:"unknown",grade:"70"}];const book={plan:{work:{"1":[{subject:"Course A",semesters:[1],assessmentKind:"exam",hours:108},{subject:"Course B",semesters:[1],assessmentKind:"pass",hours:36},{subject:"Choice C",semesters:[1],assessmentKind:"pass",group:"Options"}],"2":[{subject:"Future",semesters:[2],assessmentKind:"exam"}]}}};','attachStudyPlan(rows,book,"2026-12-24").map(r=>[r.subject,r.assessmentKind,r.planOnly===true,r.planHours])',[["Course A","exam",false,108],["Course B","pass",true,36]]);
+test('dated recordbook anchors current study plan',[common+'grades/model.js'],'const book={rows:[{subject:"A",semester:3,assessmentKind:"pass",finalResult:"pass",date:"2026-12-18"}],plan:{work:{"3":[{subject:"A",semesters:[3],assessmentKind:"pass"}],"4":[{subject:"B",semesters:[4],assessmentKind:"exam"}]}}};','currentPlanSemester(book,"2026-12-24")',3);

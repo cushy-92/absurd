@@ -5,7 +5,7 @@ const SHELL_MARKER = '<meta name="absurd-shell-version" content="@VERSION@" />';
 const shell = new URL('./', root).href;
 const firestoreAsset = new URL("vendor/firebase-firestore-compat.js?v=13.3.0", root).href;
 const assets = new Set([
-  new URL('auth-client.js?v=session-restore-5', root).href,
+  new URL('auth-client.js?v=session-restore-6', root).href,
   new URL('vendor/firebase-app-compat.js?v=13.3.0', root).href,
   new URL('vendor/firebase-app-check-compat.js?v=13.3.0', root).href,
   new URL('vendor/firebase-auth-compat.js?v=13.3.0', root).href,
