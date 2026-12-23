@@ -15,6 +15,7 @@ const types = {
 };
 
 let networkDown = false;
+let navigationDelay = 0;
 const server = http.createServer((req, res) => {
   // Simulate an unreachable origin without relying on browser-wide CDP offline emulation.
   if (networkDown) { req.socket.destroy(); return; }
@@ -29,8 +30,12 @@ const server = http.createServer((req, res) => {
   if (!file.startsWith(path.resolve(root) + path.sep) || !fs.existsSync(file)) {
     res.writeHead(404).end(); return;
   }
-  res.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream' });
-  fs.createReadStream(file).pipe(res);
+  const send=()=>{
+    if(res.destroyed)return;
+    res.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream' });
+    fs.createReadStream(file).pipe(res);
+  };
+  if(navigationDelay && file.endsWith('index.html'))setTimeout(send,navigationDelay);else send();
 });
 
 const date = (offset = 0) => {
@@ -111,6 +116,7 @@ async function setup(browser, origin, prefix, edition, mobile, group="4731204/60
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await context.route('https://**/*', r => r.fulfill({status:200,contentType:'application/javascript',body:''}));
+  await context.route('**/vendor/firebase-*-compat.js?*',r=>r.fulfill({status:200,contentType:'application/javascript',body:''}));
   await context.route('**/auth-client.js?*', r => r.fulfill({status:200,contentType:'application/javascript',body:mockAuthFor(group)}));
   await page.goto(origin + prefix + edition + '#home');
   await page.locator('#cloudLoading').waitFor({state:'detached'});
@@ -357,6 +363,30 @@ async function offline(browser,origin) {
       const active = await page.evaluate(async()=> (await navigator.serviceWorker.getRegistration())?.active?.scriptURL);
       assert.equal(active,workerUrl);
     }
+    const cacheKeys=await page.evaluate(()=>caches.keys());
+    assert.ok(cacheKeys.includes('absurd-shell:'+origin+'/absurd/:v'+version));
+    assert.ok(cacheKeys.includes('absurd-shell:'+origin+'/absurd/personal/:v'+version));
+    for(const edition of ['', 'personal/']) {
+      const scope=origin+'/absurd/'+edition;
+      const paths=await page.evaluate(async key=>{
+        const cache=await caches.open(key);return (await cache.keys()).map(req=>req.url);
+      },'absurd-shell:'+scope+':v'+version);
+      for(const asset of ['', 'app.css?v='+version, 'app.js?v='+version, 'auth-client.js?v=session-restore-3',...['app','app-check','auth','firestore'].map(x=>'vendor/firebase-'+x+'-compat.js?v=13.3.0'),'fonts/golos-text-cyrillic-wght-normal.woff2','fonts/golos-text-latin-wght-normal.woff2','fonts/manrope-cyrillic-wght-normal.woff2','fonts/manrope-latin-wght-normal.woff2'])
+        assert.ok(paths.includes(scope+asset),scope+asset);
+    }
+    navigationDelay=4500;
+    for (const [i, edition] of ['', 'personal/'].entries()) {
+      const target=pages[i];
+      const begin=Date.now();
+      await target.reload({waitUntil:'domcontentloaded'});
+      const elapsed=Date.now()-begin;
+      assert.ok(elapsed>=900&&elapsed<3500,'slow navigation took '+elapsed+'ms');
+      assert.equal(await target.evaluate(()=>document.documentElement.hasAttribute('data-offline-shell')),false);
+      assert.ok(await target.evaluate(()=>window.firebase?.SDK_VERSION==='13.3.0'));
+      console.log('fast cached shell:',edition||'root',elapsed+'ms; simulated origin 4500ms');
+    }
+    navigationDelay=0;
+    for(const p of pages)await p.waitForFunction(()=>window.absurdAuthChecked===true);
     await page.evaluate(({uid,fixture,botUid,rows,lessons,grades})=>{
       const write=(key,value)=>localStorage.setItem(key,JSON.stringify(value));
       write('absurd-offline-account',{uid,email:'test@example.invalid'});
@@ -368,17 +398,6 @@ async function offline(browser,origin) {
         {key:'$sdo-grades',portals:grades}
       ])});
     },{uid,fixture,botUid,rows,lessons,grades});
-    const cacheKeys=await page.evaluate(()=>caches.keys());
-    assert.ok(cacheKeys.includes('absurd-shell:'+origin+'/absurd/:v'+version));
-    assert.ok(cacheKeys.includes('absurd-shell:'+origin+'/absurd/personal/:v'+version));
-    for(const edition of ['', 'personal/']) {
-      const scope=origin+'/absurd/'+edition;
-      const paths=await page.evaluate(async key=>{
-        const cache=await caches.open(key);return (await cache.keys()).map(req=>req.url);
-      },'absurd-shell:'+scope+':v'+version);
-      for(const asset of ['', 'app.css?v='+version, 'app.js?v='+version, 'auth-client.js?v=session-restore-3','fonts/golos-text-cyrillic-wght-normal.woff2','fonts/golos-text-latin-wght-normal.woff2','fonts/manrope-cyrillic-wght-normal.woff2','fonts/manrope-latin-wght-normal.woff2'])
-        assert.ok(paths.includes(scope+asset),scope+asset);
-    }
     // Keep the two installed scopes open, then disconnect the origin itself.
     networkDown = true;
     for (const [i, edition] of ['', 'personal/'].entries()) {
@@ -414,9 +433,12 @@ async function offline(browser,origin) {
       await expectText(page,'Тестовая пара Политеха');
       console.log('offline connection disabled:',edition||'root');
     }
-    assert.deepEqual(errors,[]);
+    // The live SDK intentionally cannot load Google's reCAPTCHA on this isolated fixture.
+    // No real Firebase or CAPTCHA interaction is performed.
+    assert.deepEqual(errors.filter(error=>error!=='no recaptcha'),[]);
   } finally {
     networkDown = false;
+    navigationDelay = 0;
     await context.close();
   }
 }

@@ -1,12 +1,16 @@
 const root = self.registration.scope;
 const cachePrefix = 'absurd-shell:' + root + ':v';
-const CACHE = cachePrefix + '44';
-const SHELL_MARKER = '<meta name="absurd-shell-version" content="44" />';
+const CACHE = cachePrefix + '45';
+const SHELL_MARKER = '<meta name="absurd-shell-version" content="45" />';
 const shell = new URL('./', root).href;
 const assets = new Set([
   new URL('auth-client.js?v=session-restore-3', root).href,
-  new URL('app.css?v=44', root).href,
-  new URL('app.js?v=44', root).href,
+  new URL('vendor/firebase-app-compat.js?v=13.3.0', root).href,
+  new URL('vendor/firebase-app-check-compat.js?v=13.3.0', root).href,
+  new URL('vendor/firebase-auth-compat.js?v=13.3.0', root).href,
+  new URL('vendor/firebase-firestore-compat.js?v=13.3.0', root).href,
+  new URL('app.css?v=45', root).href,
+  new URL('app.js?v=45', root).href,
   new URL('fonts/manrope-cyrillic-ext-wght-normal.woff2', root).href,
   new URL('fonts/manrope-cyrillic-wght-normal.woff2', root).href,
   new URL('fonts/manrope-greek-wght-normal.woff2', root).href,
@@ -30,9 +34,9 @@ self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
     await Promise.all([shell, ...assets].map(async url => {
-      const response = await fetch(url === shell ? shell + '?shell=44' : url, {
+      const response = await fetch(url === shell ? shell + '?shell=45' : url, {
         mode: 'same-origin',
-        cache: 'reload',
+        cache: url.includes('/vendor/firebase-') ? 'force-cache' : 'reload',
       });
       if (!response.ok && response.type !== 'opaque') throw new Error('App asset unavailable');
       if (url === shell && !(await response.clone().text()).includes(SHELL_MARKER)) {
@@ -56,7 +60,7 @@ async function offlinePage(cache) {
   if (!cached) return null;
   const html = (await cached.text())
     .replace('<html lang="ru">', '<html lang="ru" data-offline-shell>')
-    .replace(/<script src="https:\/\/www\.gstatic\.com\/firebasejs\/[^"]+"><\/script>/g, '');
+    .replace(/<script defer src="\.\/vendor\/firebase-[^"]+"><\/script>/g, '');
   return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }
 
@@ -114,19 +118,30 @@ self.addEventListener('fetch', event => {
       const cached = await cache.match(key);
       if (cached) return cached;
     }
-    try {
-      const response = await fetch(request, navigation ? { cache: 'no-store' } : undefined);
-      if (response.ok || response.type === 'opaque') {
-        if (navigation && !(await response.clone().text()).includes(SHELL_MARKER)) {
-          return response;
+    const network = async () => {
+      try {
+        const response = await fetch(request, navigation ? { cache: 'no-store' } : undefined);
+        if (response.ok || response.type === 'opaque') {
+          if (navigation && !(await response.clone().text()).includes(SHELL_MARKER)) return response;
+          try { await cache.put(key, response.clone()); } catch {}
+        } else if (navigation && response.status >= 500) {
+          return (await offlinePage(cache)) || response;
         }
-        try { await cache.put(key, response.clone()); } catch {}
-      } else if (navigation && response.status >= 500) {
-        return (await offlinePage(cache)) || response;
+        return response;
+      } catch {
+        return (navigation ? await offlinePage(cache) : await cache.match(key)) || Response.error();
       }
-      return response;
-    } catch {
-      return (navigation ? await offlinePage(cache) : await cache.match(key)) || Response.error();
-    }
+    };
+    // An explicit newer-version link must still check the origin. For ordinary
+    // repeat visits, do not let a slow static server hold up the authenticated app.
+    const requestedVersion = url.searchParams.get('v');
+    const cached = navigation && (!requestedVersion || requestedVersion === '45')
+      ? await cache.match(shell) : null;
+    if (!cached) return network();
+    const pending = network();
+    event.waitUntil(pending.then(() => {}, () => {}));
+    let timer;
+    const quick = new Promise(resolve => { timer = setTimeout(() => resolve(cached), 1200); });
+    return Promise.race([pending, quick]).finally(() => clearTimeout(timer));
   })());
 });

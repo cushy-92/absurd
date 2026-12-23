@@ -73,13 +73,12 @@
   </div>
   <nav class="mobile-nav" id="mobileNav" aria-label="Основная навигация" inert></nav>
   <div id="cloudToast" hidden style="position:fixed;z-index:30;left:50%;bottom:24px;transform:translateX(-50%);background:#171816;color:white;padding:12px 16px;border-radius:12px;max-width:calc(100% - 24px);font:12px system-ui,-apple-system,'Segoe UI',sans-serif"></div>
-  <link rel="preconnect" href="https://www.gstatic.com">
-  <script src="https://www.gstatic.com/firebasejs/13.3.0/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/13.3.0/firebase-app-check-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/13.3.0/firebase-auth-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore-compat.js"></script>
-  <script src="./auth-client.js?v=session-restore-3"></script>
-  <script src="./app.js?v=@VERSION@"></script>
+  <script defer src="./vendor/firebase-app-compat.js?v=13.3.0"></script>
+  <script defer src="./vendor/firebase-app-check-compat.js?v=13.3.0"></script>
+  <script defer src="./vendor/firebase-auth-compat.js?v=13.3.0"></script>
+  <script defer src="./vendor/firebase-firestore-compat.js?v=13.3.0"></script>
+  <script defer src="./auth-client.js?v=session-restore-3"></script>
+  <script defer src="./app.js?v=@VERSION@"></script>
 </body>
 </html>
 
