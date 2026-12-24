@@ -5,7 +5,7 @@ const SHELL_MARKER = '<meta name="absurd-shell-version" content="@VERSION@" />';
 const shell = new URL('./', root).href;
 const firestoreAsset = new URL("vendor/firebase-firestore-compat.js?v=13.3.0", root).href;
 const assets = new Set([
-  new URL('auth-client.js?v=session-restore-6', root).href,
+  new URL('auth-client.js?v=session-restore-7', root).href,
   new URL('vendor/firebase-app-compat.js?v=13.3.0', root).href,
   new URL('vendor/firebase-app-check-compat.js?v=13.3.0', root).href,
   new URL('vendor/firebase-auth-compat.js?v=13.3.0', root).href,
@@ -160,7 +160,7 @@ self.addEventListener('fetch', event => {
     const pending = network();
     event.waitUntil(pending.then(() => {}, () => {}));
     let timer;
-    const quick = new Promise(resolve => { timer = setTimeout(() => resolve(cached), 1200); });
+    const quick = new Promise(resolve => { timer = setTimeout(() => resolve(cached), 250); });
     return Promise.race([pending, quick]).finally(() => clearTimeout(timer));
   })());
 });

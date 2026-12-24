@@ -12,21 +12,21 @@
     if(Object.hasOwn(labels,initialPage))page=initialPage;
     const $=s=>document.querySelector(s);const money=n=>new Intl.NumberFormat('ru-RU',{maximumFractionDigits:0}).format(Math.abs(n))+' ₽';
     let accountSavedAt=0, polytexSavedAt=0;
-    const offlineMode=()=>!navigator.onLine||window.absurdOfflineSession===true;
+    const offlineMode=()=>!navigator.onLine||window.absurdOfflineSession===true||window.absurdDataRestoring===true;
     function updateOfflineNotice(){
       const notice=$('#offlineNotice');
       notice.hidden=!offlineMode();
       if(notice.hidden)return;
       const savedAt=Math.max(accountSavedAt,polytexSavedAt);
       const label=savedAt?new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short'}).format(new Date(savedAt)):'';
-      notice.textContent='Нет подключения к интернету · Только просмотр'+(label?' · Копия от '+label:'');
+      notice.textContent=(window.absurdDataRestoring?(window.absurdDataRestoreFailed?'Сеть не отвечает. Обнови страницу · Только просмотр':'Подключаюсь · Только просмотр'):'Нет подключения к интернету · Только просмотр')+(label?' · Копия от '+label:'');
     }
     const offlineActions='[data-action],[data-import-ics],[data-import-deadlines],[data-toggle-event],[data-delete],[data-goal],[data-event],[data-deadline-check],[data-polytech-done],[data-goal-step],[data-polytech-central-unlink],[data-polytech-unlink],[data-grade-save],[data-grade-eye],[data-grade-drag],[data-grade-reset],[data-grade-graphics-reset],[data-grade-weight-reset],#deleteNote';
     function blockOffline(event){
       event.preventDefault();
       event.stopImmediatePropagation();
       const toast=$('#cloudToast');
-      toast.textContent='Нет подключения к интернету. Изменения доступны после подключения.';
+      toast.textContent=window.absurdDataRestoring?'Подожди подключения к серверу.':'Нет подключения к интернету. Изменения доступны после подключения.';
       toast.hidden=false;
       setTimeout(()=>toast.hidden=true,3500);
     }
@@ -36,8 +36,11 @@
     document.addEventListener('submit',event=>{
       if(offlineMode()&&event.target.matches('#modal form,#polytechCentralForm,[data-grade-config],[data-grade-oct],[data-grade-graphics],[data-grade-weighted]'))blockOffline(event);
     },true);
+    document.addEventListener('change',event=>{
+      if(offlineMode()&&event.target.matches(offlineActions))blockOffline(event);
+    },true);
     const safe=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-    function save(){localRevision++;render();if(!cloudReady)return;const snapshot=JSON.stringify(data);saveQueue=saveQueue.then(()=>window.absurdState.write(snapshot)).catch(()=>{const toast=document.getElementById('cloudToast');if(toast){toast.textContent='Не удалось сохранить. Проверь подключение и повтори действие.';toast.hidden=false;setTimeout(()=>toast.hidden=true,4500)}})}
+    function save(){if(offlineMode())return;localRevision++;render();if(!cloudReady)return;const snapshot=JSON.stringify(data);saveQueue=saveQueue.then(()=>window.absurdState.write(snapshot)).catch(()=>{const toast=document.getElementById('cloudToast');if(toast){toast.textContent='Не удалось сохранить. Проверь подключение и повтори действие.';toast.hidden=false;setTimeout(()=>toast.hidden=true,4500)}})}
     function dateLabel(){const d=new Date();return new Intl.DateTimeFormat('ru-RU',{weekday:'short',day:'numeric',month:'short'}).format(d).replace('.','')}
     $('#today').textContent=dateLabel();
     function empty(title,sub){return `<div class="empty"><strong>${title}</strong>${sub}</div>`}
@@ -338,7 +341,8 @@
       save();
       renderPolytech();
     });
-    window.addEventListener('absurd:auth-ready',startPolytech);
+    window.addEventListener('absurd:cached-ready',startPolytech);
+    window.addEventListener('absurd:auth-ready',()=>{polytechLinkKnown=false;startPolytech()});
     window.addEventListener('absurd:auth-checked',()=>{
       if(window.absurdAuthenticated)return;
       stopPolytechLinks();
@@ -1466,7 +1470,7 @@
     function updateOfflineReady(){
       const label=$('#offlineReady');
       if(!label)return;
-      const ready=!offlineMode()&&navigator.serviceWorker?.controller?.scriptURL===new URL('./offline-worker.js?v=52',location.href).href&&window.absurdState?.readCached()?.exists;
+      const ready=!offlineMode()&&navigator.serviceWorker?.controller?.scriptURL===new URL('./offline-worker.js?v=53',location.href).href&&window.absurdState?.readCached()?.exists;
       label.hidden=!ready;
       if(ready)label.textContent='Офлайн-копия готова на этом устройстве';
     }
@@ -1487,7 +1491,7 @@
     bind();
     renderSafe();
     updateOfflineNotice();
-    if('serviceWorker' in navigator&&!offlineMode()) navigator.serviceWorker.register('./offline-worker.js?v=52').catch(()=>{});
+    if('serviceWorker' in navigator&&!offlineMode()) navigator.serviceWorker.register('./offline-worker.js?v=53').catch(()=>{});
     const calendarClock=()=>todayISO()+':'+[...data.events,...ruzLessons].map(event=>Number(eventTimePassed(event))).join('')+':'+[...data.deadlines,...botDeadlines()].map(deadline=>deadlineStatus(deadline)).join('|');
     let lastCalendarClock=calendarClock();
     function refreshCalendarClock(){
@@ -1525,7 +1529,7 @@
     window.addEventListener('offline',updateOfflineNotice);
     window.addEventListener('online',()=>{
       updateOfflineNotice();
-      if(window.absurdOfflineSession)return;
+      if(window.absurdOfflineSession||window.absurdDataRestoring)return;
       if(!window.absurdAuthenticated)return;
       if(!cloudReady){loadCloudState();return}
       const revision=localRevision;
@@ -1537,7 +1541,7 @@
       accountSavedAt=window.absurdState.readCached().savedAt||accountSavedAt;
       updateOfflineNotice();
     });
-    window.addEventListener('absurd:auth-checked',()=>{if(!window.absurdAuthenticated)document.getElementById('cloudLoading')?.remove()});if(window.absurdAuthChecked&&!window.absurdAuthenticated)document.getElementById('cloudLoading')?.remove();setTimeout(()=>{if(!window.absurdAuthChecked&&!window.absurdAuthenticated&&!window.absurdAuthRestoring){const screen=document.getElementById('authScreen');if(screen)screen.hidden=false;const message=document.getElementById('authMessage');if(message)message.textContent='Не удалось проверить вход. Проверь подключение и попробуй войти ещё раз.';document.getElementById('cloudLoading')?.remove()}},8000);window.addEventListener('absurd:auth-ready',loadCloudState);if(window.absurdAuthenticated)loadCloudState();
+    window.addEventListener('absurd:auth-checked',()=>{if(!window.absurdAuthenticated)document.getElementById('cloudLoading')?.remove()});if(window.absurdAuthChecked&&!window.absurdAuthenticated)document.getElementById('cloudLoading')?.remove();setTimeout(()=>{if(!window.absurdAuthChecked&&!window.absurdAuthenticated&&!window.absurdAuthRestoring){const screen=document.getElementById('authScreen');if(screen)screen.hidden=false;const message=document.getElementById('authMessage');if(message)message.textContent='Не удалось проверить вход. Проверь подключение и попробуй войти ещё раз.';document.getElementById('cloudLoading')?.remove()}},8000);window.addEventListener('absurd:cached-ready',loadCloudState);window.addEventListener('absurd:data-retry-needed',updateOfflineNotice);window.addEventListener('absurd:auth-ready',()=>{if(cloudReady){cloudLoadStarted=false;updateOfflineNotice()}loadCloudState()});if(window.absurdAuthenticated)loadCloudState();
     window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(labels[h])navigate(h)});
-    if(window.absurdOfflineSession)startPolytech();
+    if(window.absurdAuthenticated)startPolytech();
   })();

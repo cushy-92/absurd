@@ -1,4 +1,5 @@
-    window.addEventListener('absurd:auth-ready',startPolytech);
+    window.addEventListener('absurd:cached-ready',startPolytech);
+    window.addEventListener('absurd:auth-ready',()=>{polytechLinkKnown=false;startPolytech()});
     window.addEventListener('absurd:auth-checked',()=>{
       if(window.absurdAuthenticated)return;
       stopPolytechLinks();

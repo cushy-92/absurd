@@ -17,6 +17,13 @@
     // restoring Firebase Auth. The marker is a performance hint, never proof of login.
     try {
       if (navigator.onLine && localStorage.getItem('absurd-offline-account')) {
+        for (const origin of ['https://identitytoolkit.googleapis.com','https://securetoken.googleapis.com','https://firestore.googleapis.com']) {
+          const connect = document.createElement('link');
+          connect.rel = 'preconnect';
+          connect.href = origin;
+          connect.crossOrigin = 'anonymous';
+          document.head.appendChild(connect);
+        }
         const preload = document.createElement('link');
         preload.rel = 'preload';
         preload.as = 'script';
@@ -89,7 +96,7 @@
   <script defer src="./vendor/firebase-app-compat.js?v=13.3.0"></script>
   <script defer src="./vendor/firebase-app-check-compat.js?v=13.3.0"></script>
   <script defer src="./vendor/firebase-auth-compat.js?v=13.3.0"></script>
-  <script defer src="./auth-client.js?v=session-restore-6"></script>
+  <script defer src="./auth-client.js?v=session-restore-7"></script>
   <script defer src="./app.js?v=@VERSION@"></script>
 </body>
 </html>

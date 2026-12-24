@@ -110,7 +110,7 @@ for (const edition of ['', 'personal/']) {
   const app=read(edition+'app.js');
   assert.ok(html.includes(`./app.css?v=${version}`));
   assert.ok(html.includes(`./app.js?v=${version}`));
-  for(const asset of [`app.css?v=${version}`,`app.js?v=${version}`,'auth-client.js?v=session-restore-6']) {
+  for(const asset of [`app.css?v=${version}`,`app.js?v=${version}`,'auth-client.js?v=session-restore-7']) {
     assert.ok(worker.includes(asset));
     assert.ok(fs.existsSync(path.join(root,edition,asset.split('?')[0])));
   }

@@ -341,11 +341,13 @@ async function gradeInteractions(page) {
 // No access to actual account credentials, Firebase, or Moodle is performed.
 async function coldStart(browser,origin,prefix,edition,expectedLazy,returning=false){
   const context=await browser.newContext({serviceWorkers:'block',viewport:{width:390,height:844}});
-  if(returning)await context.addInitScript(({uid,fixture})=>{
+  if(returning)await context.addInitScript(({uid,fixture,botUid,rows,lessons,grades})=>{
     localStorage.setItem('absurd-offline-account',JSON.stringify({uid,email:'test@example.invalid'}));
     localStorage.setItem('absurd-cloud-cache:'+uid,JSON.stringify(fixture));
+    localStorage.setItem('absurd-polytech-link:'+uid,JSON.stringify(botUid));
+    localStorage.setItem('absurd-polytech-data:'+uid,JSON.stringify({botUid,savedAt:1,snapshot:JSON.stringify([...rows,{key:'$ruz-schedule',kind:'ruz-schedule',groupName:'4731204/60002',weeks:{current:lessons}},{key:'$sdo-grades',portals:grades}])}));
     window.__returningFixture=true;
-  },{uid,fixture});
+  },{uid,fixture,botUid,rows,lessons,grades});
   let firestoreRequests=0;
   const start=Date.now();
   const mockSdk=`(()=>{
@@ -367,7 +369,7 @@ async function coldStart(browser,origin,prefix,edition,expectedLazy,returning=fa
     if(url.includes('firebase-app-compat.js'))body=mockSdk;
     if(url.includes('firebase-firestore-compat.js')){
       firestoreRequests++;
-      await new Promise(resolve=>setTimeout(resolve,2200));
+      await new Promise(resolve=>setTimeout(resolve,returning&&expectedLazy?4000:2200));
       body='window.__fixtureFirestore();';
     }
     await r.fulfill({status:200,contentType:'application/javascript',body});
@@ -381,6 +383,16 @@ async function coldStart(browser,origin,prefix,edition,expectedLazy,returning=fa
       const elapsed=Date.now()-start;
       assert.equal(firestoreRequests,1);
       assert.equal(await page.evaluate(()=>window.absurdAuthenticated),true);
+      if(expectedLazy){
+        assert.equal(await page.evaluate(()=>window.absurdDataRestoring),true);
+        assert.ok(elapsed<2100,'cached view must not wait for data SDK: '+elapsed);
+        await page.locator('#offlineNotice').getByText('Подключаюсь',{exact:false}).waitFor();
+        await go(page,'grades','Мои оценки');
+        await expectText(page,'Тестовый предмет');
+        assert.equal(await page.locator('[data-grade-eye]').first().isDisabled(),true);
+        await page.waitForFunction(()=>window.absurdDataRestoring===false);
+        await page.locator('#offlineNotice').waitFor({state:'hidden'});
+      }
       assert.deepEqual(errors,[]);
       console.log('cold restored session:',edition||'root',elapsed+'ms; exactly one data SDK request');
       return elapsed;
@@ -432,7 +444,7 @@ async function offline(browser,origin) {
       const paths=await page.evaluate(async key=>{
         const cache=await caches.open(key);return (await cache.keys()).map(req=>req.url);
       },'absurd-shell:'+scope+':v'+version);
-      for(const asset of ['', 'app.css?v='+version, 'app.js?v='+version, 'auth-client.js?v=session-restore-6',...['app','app-check','auth'].map(x=>'vendor/firebase-'+x+'-compat.js?v=13.3.0'),'fonts/golos-text-cyrillic-wght-normal.woff2','fonts/golos-text-latin-wght-normal.woff2','fonts/manrope-cyrillic-wght-normal.woff2','fonts/manrope-latin-wght-normal.woff2'])
+      for(const asset of ['', 'app.css?v='+version, 'app.js?v='+version, 'auth-client.js?v=session-restore-7',...['app','app-check','auth'].map(x=>'vendor/firebase-'+x+'-compat.js?v=13.3.0'),'fonts/golos-text-cyrillic-wght-normal.woff2','fonts/golos-text-latin-wght-normal.woff2','fonts/manrope-cyrillic-wght-normal.woff2','fonts/manrope-latin-wght-normal.woff2'])
         assert.ok(paths.includes(scope+asset),scope+asset);
     }
     navigationDelay=4500;
@@ -441,7 +453,7 @@ async function offline(browser,origin) {
       const begin=Date.now();
       await target.reload({waitUntil:'domcontentloaded'});
       const elapsed=Date.now()-begin;
-      assert.ok(elapsed>=900&&elapsed<3500,'slow navigation took '+elapsed+'ms');
+      assert.ok(elapsed>=150&&elapsed<1100,'slow navigation took '+elapsed+'ms');
       assert.equal(await target.evaluate(()=>document.documentElement.hasAttribute('data-offline-shell')),false);
       assert.ok(await target.evaluate(()=>window.firebase?.SDK_VERSION==='13.3.0'));
       console.log('fast cached shell:',edition||'root',elapsed+'ms; simulated origin 4500ms');
