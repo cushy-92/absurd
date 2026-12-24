@@ -318,6 +318,11 @@ ffs+Jl1W616eyMuQQ3+qfvLYYtanP1HJIveGIdX0fteVAgMBAAE=
         await polytechRef('polytechLinks').delete();
       },
       watchLinks(onChange, onError) {
+        if (window.absurdDataRestoring) {
+          const user = auth.currentUser;
+          if (user?.emailVerified) onChange(cacheRead('absurd-polytech-link:' + user.uid) || '');
+          return () => {};
+        }
         const ref = polytechRef('polytechLinks');
         const key = 'absurd-polytech-link:' + ref.id;
         let cached = cacheRead(key);
@@ -335,6 +340,17 @@ ffs+Jl1W616eyMuQQ3+qfvLYYtanP1HJIveGIdX0fteVAgMBAAE=
         }, onError);
       },
       watchSnapshot(botUid, onChange, onError) {
+        if (window.absurdDataRestoring) {
+          const user = auth.currentUser;
+          const copy = user?.emailVerified && cacheRead('absurd-polytech-data:' + user.uid);
+          try {
+            if (copy?.botUid === botUid) {
+              const [deadlines, lessons, grades, group] = decodePolytex(copy.snapshot);
+              onChange(deadlines, lessons, grades, true, copy.savedAt, group);
+            } else onChange([], [], null, false);
+          } catch { onError(); }
+          return () => {};
+        }
         const ref = polytechRef('polytechDeadlines');
         const key = 'absurd-polytech-data:' + ref.id;
         let lastSnapshot;
@@ -413,7 +429,7 @@ ffs+Jl1W616eyMuQQ3+qfvLYYtanP1HJIveGIdX0fteVAgMBAAE=
       },
       async write(snapshot) {
         if (new TextEncoder().encode(snapshot).length > 200_000) throw new Error('Слишком большой объём данных.');
-        if (!navigator.onLine) throw new Error('Нет подключения к интернету.');
+        if (!navigator.onLine || window.absurdDataRestoring) throw new Error('Подключение ещё не готово.');
         const key = cacheKey();
         await stateRef().set({ snapshot });
         if (auth.currentUser?.emailVerified && key === 'absurd-cloud-cache:' + auth.currentUser.uid) {
@@ -538,19 +554,35 @@ ffs+Jl1W616eyMuQQ3+qfvLYYtanP1HJIveGIdX0fteVAgMBAAE=
           activeUid = user.uid;
           cacheWrite(offlineIdentity, { uid: user.uid, email: user.email || '' });
           window.absurdAuthRestoring = true;
-          await loadFirestore();
-          if (auth.currentUser?.uid !== user.uid || !auth.currentUser?.emailVerified) return;
+          const cached = readCache();
+          const preview = cached.exists && cached.state && typeof cached.state === 'object' && !Array.isArray(cached.state);
           document.getElementById('accountLabel').textContent = user.email || 'Мой аккаунт';
           document.getElementById('accountEmail').textContent = user.email || '';
+          // Only a restored, verified Firebase identity may see its own cache.
+          // Keep mutations blocked until the data SDK is ready.
+          if (preview) {
+            window.absurdDataRestoring = true;
+            screen.hidden = true;
+            announceAuthState(true);
+            window.dispatchEvent(new Event('absurd:cached-ready'));
+          }
+          await loadFirestore();
+          if (auth.currentUser?.uid !== user.uid || !auth.currentUser?.emailVerified) return;
+          window.absurdDataRestoring = false;
           screen.hidden = true;
           announceAuthState(true);
           window.dispatchEvent(new Event('absurd:auth-ready'));
         } catch (error) {
           if (auth.currentUser?.uid !== user.uid || !auth.currentUser?.emailVerified) return;
-          screen.hidden = false;
-          announceAuthState(false);
-          showAuthPanel();
-          say(error.message || 'Не удалось загрузить данные аккаунта. Обнови страницу.', true);
+          if (window.absurdDataRestoring) {
+            window.absurdDataRestoreFailed = true;
+            window.dispatchEvent(new Event('absurd:data-retry-needed'));
+          } else {
+            screen.hidden = false;
+            announceAuthState(false);
+            showAuthPanel();
+            say(error.message || 'Не удалось загрузить данные аккаунта. Обнови страницу.', true);
+          }
         } finally {
           window.absurdAuthRestoring = false;
         }
